@@ -4,12 +4,21 @@ Decisions / gotchas:
 - World-thread `_live.PlayerVitals(localPlayer)` in `WorldTick` is load-bearing: it runs
   `EnsureVitalOffsets`, which heals `_healthOff` for monster HP bars. Kept; its result now feeds the
   dashboard vitals bars (the render-thread vitals read was removed with auto-flask).
-- Old `radar_settings.json` with flask keys loads fine: System.Text.Json ignores unknown members
-  (no `UnmappedMemberHandling` set in `RadarSettings.Json`).
-- C6 (join world thread) already existed upstream: `RadarApp.Dispose` does `_worldThread?.Join(1000)`.
-- `MemoryReader.LastStatus` + `DescribeStatus` decode NTSTATUS; pseudo-statuses 0xE0000001 (null
-  address) and 0xE0000002 (no handle). Readers are per-thread, so LastStatus is per-thread.
-- Reattach (C4): `RadarApp.GameExited` set when `ProcessHandle.HasExited`; `Program.cs` loops.
-  `OverlayWindow.Dispose` unregisters the window class (it held the old WndProc delegate).
-- Python edits: files are LF in the working tree; git warns LF->CRLF, harmless (.gitattributes).
-- Everything touching live memory layout is [L] (needs a PoE2 session): C2, C4, reattach.
+- Old `radar_settings.json` with flask keys loads: System.Text.Json ignores unknown members (no
+  `UnmappedMemberHandling` in `RadarSettings.Json`). Keys disappear on the next save.
+- `MemoryReader.LastStatus` + `DescribeStatus` decode NTSTATUS; pseudo-statuses 0xE0000001 (null address),
+  0xE0000002 (no handle). Readers are per-thread, so LastStatus is per-thread.
+- C1: `Poe2Live.AreaHash()` caches (address, hash) and clears the component-index cache on change;
+  `AreaKey()` reuses it. World and render loops call AreaHash first each tick, so no extra reads; the API
+  thread's `TilePaths` refreshes it itself. Any new per-area cache must key on `AreaKey(areaInstance)`.
+- 2.3: `_compIndex` misses mean "type has no such component" (not re-read); an index >= compCount drops
+  that lookup's map.
+- 2.4: `TryReadMapElement` reads `UiElement.Flags .. MapUiElement.Zoom+4` in one block; assumes
+  Flags < Shift < DefaultShift < Zoom (true for the 2026-09-05 offsets). Re-check if offsets reorder.
+- 2.2: `_idle` set by the render loop (PoE2 not foreground and AlwaysShowOverlay off) also slows the world
+  loop to 5 Hz. Hotkeys are polled at 5 Hz while idle.
+- C4: `RadarApp.GameExited`; `Program.cs` loops attach -> Bootstrap -> Run. `OverlayWindow.Dispose`
+  unregisters "POE2RadarOverlay" because the class held the old instance's WndProc delegate.
+- Commits use a repo-local identity (`usharma5uiuc` + GitHub noreply email), not the user's real email.
+- Edits were made with Python scripts; the working tree is LF and git warns LF->CRLF (harmless).
+- [L] = needs a live PoE2 session: C2, C4, C1, 2.4, idle mode. See PROGRESS.md checklist.
