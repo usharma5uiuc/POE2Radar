@@ -67,3 +67,4 @@ dead `FogBitmap`/`ExplorationTracker` code left in place.
     a write returns 403; the dashboard's own writes succeed (C5).
 15. Run the overlay before PoE2 starts, and once without admin: messages list the exe names / say "Run as Administrator".
 16. Turn on "Show explored" in the dashboard, walk a map, open the map: unvisited ground is dimmed, visited ground clear; town portal back in keeps it.
+17. After a game patch: startup prints "Game patched since the last successful run (build A -> B)" once, then not again after a successful attach.
