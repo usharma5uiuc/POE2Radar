@@ -114,7 +114,9 @@ public sealed class Poe2Live
             if (ai == 0) continue;
             var lp = Ptr(ai + Poe2.AreaInstance.LocalPlayer);
             if (lp == 0) continue;
-            if (!ReadMetadata(lp).StartsWith("Metadata/", StringComparison.Ordinal)) continue;
+            // Metadata string read only when the player pointer changes (zone load / relog), not every tick.
+            if (lp != _lpValidated && !ReadMetadata(lp).StartsWith("Metadata/", StringComparison.Ordinal)) continue;
+            _lpValidated = lp;
             inGameState = igs; areaInstance = ai; localPlayer = lp;
             return true;
         }
@@ -123,6 +125,7 @@ public sealed class Poe2Live
 
     // InGameState = first element of the CurrentStatePtr StdVector; fall back to States[]. Reused per call.
     private readonly List<nint> _igsCandidates = new(13);
+    private nint _lpValidated;   // last LocalPlayer whose metadata passed the check
     private List<nint> InGameStateCandidates(nint gameState)
     {
         _igsCandidates.Clear();
