@@ -17,7 +17,7 @@ public readonly record struct Path(bool Found, float Cost, IReadOnlyList<PathCel
 /// <para>Cost model: walking onto a cell with value v costs <c>(6 - v) × stepDistance</c>
 /// when <c>flatCost</c> is false (weighted terrain), or just <c>stepDistance</c> when
 /// <c>flatCost</c> is true (binary grids where every walkable cell is equal). Diagonal
-/// steps cost √2 × the cardinal cost.</para>
+/// steps cost √2 × the cardinal cost and may not cut a blocked corner.</para>
 /// </summary>
 public sealed class AStar
 {
@@ -40,6 +40,9 @@ public sealed class AStar
     private readonly int[]   _cameFrom;
     private readonly int[]   _generation;
     private int _currentGen;
+    // Element carries the g it was queued with, so a pop superseded by a cheaper
+    // re-queue is recognised and skipped instead of re-expanded.
+    private readonly PriorityQueue<(int idx, float g), float> _open = new();
 
     public int Width  => _width;
     public int Height => _height;
@@ -76,18 +79,22 @@ public sealed class AStar
         unchecked { _currentGen++; }
         if (_currentGen == 0) { Array.Clear(_generation); _currentGen = 1; }
 
-        var open = new PriorityQueue<int, float>();
+        var open = _open;
+        open.Clear();
         var startIdx = sy * _width + sx;
         var goalIdx  = gy * _width + gx;
 
         _gScore    [startIdx] = 0f;
         _cameFrom  [startIdx] = -1;
         _generation[startIdx] = _currentGen;
-        open.Enqueue(startIdx, Heuristic(sx, sy, gx, gy));
+        open.Enqueue((startIdx, 0f), Heuristic(sx, sy, gx, gy));
 
         var dequeued = 0;
-        while (open.TryDequeue(out var currentIdx, out _) && dequeued++ < maxNodes)
+        while (open.TryDequeue(out var item, out _))
         {
+            var currentIdx = item.idx;
+            if (item.g > _gScore[currentIdx]) continue; // stale entry
+            if (dequeued++ >= maxNodes) break;
             if (currentIdx == goalIdx)
                 return ReconstructPath(currentIdx, _gScore[currentIdx]);
 
@@ -103,6 +110,8 @@ public sealed class AStar
 
                 var cellValue = pf.Read(nx, ny);
                 if (cellValue == 0) continue;
+                // No diagonal squeezing between two blocked orthogonals (wall corners).
+                if (dx != 0 && dy != 0 && (pf.Read(nx, cy) == 0 || pf.Read(cx, ny) == 0)) continue;
 
                 var stepCost  = flatCost ? baseCost : baseCost * (6 - cellValue);
                 var tentative = currentG + stepCost;
@@ -114,7 +123,7 @@ public sealed class AStar
                 _gScore    [nIdx] = tentative;
                 _cameFrom  [nIdx] = currentIdx;
                 _generation[nIdx] = _currentGen;
-                open.Enqueue(nIdx, tentative + Heuristic(nx, ny, gx, gy));
+                open.Enqueue((nIdx, tentative), tentative + Heuristic(nx, ny, gx, gy));
             }
         }
 
