@@ -971,6 +971,7 @@ public sealed class Poe2Live
     private int _mapFailures;
     private readonly Queue<nint> _bfsQueue = new();
     private readonly HashSet<nint> _bfsVisited = new();
+    private readonly Queue<(nint el, float parX, float parY)> _hoverQueue = new();
     private readonly byte[] _mapBody = new byte[Poe2.MapUiElement.Zoom + 8];
 
     /// <summary>
@@ -1352,30 +1353,49 @@ public sealed class Poe2Live
         if (uiRoot == 0) return null;
         const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
 
-        nint bestEl = 0, bestItem = 0; var bestArea = float.MaxValue;
+        nint bestItem = 0; var bestArea = float.MaxValue;
+        float bx = 0, by = 0, bw = 0, bh = 0;
 
-        var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
-        var visited = new HashSet<nint>();
+        // 2.6: each queue entry carries its parent's accumulated UNSCALED position (parents are dequeued
+        // first), so a slot rect costs one size read instead of a parent-chain walk. Same math as
+        // UiUnscaledPos: pos = parentPos + (PositionModifier if flag 0x0A) + RelativePos.
+        // One read per node covers RelativePos .. ScaleIndex (rel, modifier, scale mul, flags, scale index).
+        const int blkStart = Poe2.UiElement.RelativePos, blkLen = Poe2.UiElement.ScaleIndex + 1 - blkStart;
+        Span<byte> b = stackalloc byte[blkLen];
+        var queue = _hoverQueue; queue.Clear();
+        var visited = _bfsVisited; visited.Clear();
+        var (rootX, rootY) = UiUnscaledPos(uiRoot, 0, winW, winH);
+        visited.Add(uiRoot);
+        if (ChildSpan(uiRoot, out var rf, out var rn))
+            for (long k = 0; k < rn; k++) queue.Enqueue((Ptr(rf + (nint)(k * 8)), rootX, rootY));
         while (queue.Count > 0 && visited.Count < maxNodes)
         {
-            var el = queue.Dequeue();
+            var (el, parX, parY) = queue.Dequeue();
             if (el == 0 || !visited.Add(el)) continue;
-            var visible = _reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags) && (flags & visBit) != 0;
-            if (!visible && el != uiRoot) continue;   // prune invisible subtree
-            if (ChildSpan(el, out var f, out var nn))
-                for (long k = 0; k < nn; k++) queue.Enqueue(Ptr(f + (nint)(k * 8)));
-            if (el == uiRoot) continue;
-
-            // Item slot? (+0x4F8 → item entity, validated by a RenderItem component.) Keep the SMALLEST
-            // cursor-containing slot (the innermost — grids nest the slot inside panel elements).
-            var it = Ptr(el + Poe2.Ritual.TileSlotItem);
-            if (it != 0 && ResolveComponent(it, "RenderItem") != 0
-                && TryUiElementRect(el, winW, winH, out var rx, out var ry, out var rw, out var rh)
-                && curX >= rx && curX <= rx + rw && curY >= ry && curY <= ry + rh)
+            if (_reader.TryReadBytes(el + blkStart, b) < blkLen) continue;
+            var flags = BitConverter.ToUInt32(b[(Poe2.UiElement.Flags - blkStart)..]);
+            if ((flags & visBit) == 0) continue;   // prune invisible subtree
+            var px = parX + BitConverter.ToSingle(b);
+            var py = parY + BitConverter.ToSingle(b[4..]);
+            if ((flags & (1u << Poe2.UiElement.FlagModifyPosBit)) != 0)
             {
-                var area = rw * rh;
-                if (area < bestArea) { bestArea = area; bestEl = el; bestItem = it; }
+                px += BitConverter.ToSingle(b[(Poe2.UiElement.PositionModifier - blkStart)..]);
+                py += BitConverter.ToSingle(b[(Poe2.UiElement.PositionModifier + 4 - blkStart)..]);
             }
+            if (ChildSpan(el, out var f, out var nn))
+                for (long k = 0; k < nn; k++) queue.Enqueue((Ptr(f + (nint)(k * 8)), px, py));
+
+            // Item slot? (+0x4F8 -> item entity.) Cursor-in-rect first, then validate by a RenderItem
+            // component. Keep the SMALLEST cursor-containing slot (grids nest the slot inside panel elements).
+            var it = Ptr(el + Poe2.Ritual.TileSlotItem);
+            if (it == 0 || !_reader.TryReadStruct<System.Numerics.Vector2>(el + Poe2.UiElement.SizeW, out var sz)) continue;
+            var (sw, sh) = UiScaleValue(b[Poe2.UiElement.ScaleIndex - blkStart],
+                BitConverter.ToSingle(b[(Poe2.UiElement.LocalScaleMul - blkStart)..]), winW, winH);
+            float rx = px * sw, ry = py * sh, rw = sz.X * sw, rh = sz.Y * sh;
+            if (!(rw > 1f && rh > 1f && curX >= rx && curX <= rx + rw && curY >= ry && curY <= ry + rh)) continue;
+            var area = rw * rh;
+            if (area < bestArea && ResolveComponent(it, "RenderItem") != 0)
+            { bestArea = area; bestItem = it; (bx, by, bw, bh) = (rx, ry, rw, rh); }
         }
 
         if (bestItem == 0) return null;
@@ -1383,7 +1403,6 @@ public sealed class Poe2Live
         var stackComp = ResolveComponent(bestItem, "Stack");
         var stack = 0; if (stackComp != 0) _reader.TryReadStruct<int>(stackComp + Poe2.StackComponent.Count, out stack);
 
-        TryUiElementRect(bestEl, winW, winH, out var bx, out var by, out var bw, out var bh);
         return new HoveredItem(bestItem, rarity, art, identified, name, stack, bx, by, bw, bh);
     }
 
