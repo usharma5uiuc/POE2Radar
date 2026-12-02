@@ -140,6 +140,7 @@ public sealed class Poe2Live
     public uint AreaHash(nint areaInstance)
     {
         _reader.TryReadStruct<uint>(areaInstance + Poe2.AreaInstance.CurrentAreaHash, out var h);
+        if (areaInstance != _hashFor || h != _hash) _compIndex.Clear();   // new area: drop component-name maps
         _hashFor = areaInstance; _hash = h;
         return h;
     }
@@ -1525,6 +1526,32 @@ public sealed class Poe2Live
         meta.Contains("/Daemon/", StringComparison.Ordinal) ||
         meta.Contains("Invisible", StringComparison.Ordinal);
 
+    // 2.3: ComponentLookUp is shared by every entity of the same type, so its name → index map is read once
+    // (one bulk bucket read + one string per entry) and cached per lookup pointer. Cleared on area change
+    // (AreaHash). An index that doesn't fit the entity's component list drops the map so it's re-read.
+    private readonly Dictionary<nint, Dictionary<string, int>> _compIndex = new();
+
+    private Dictionary<string, int>? ReadComponentIndex(nint lookup)
+    {
+        var bFirst = Ptr(lookup + Poe2.ComponentLookUp.NameAndIndexBucket);
+        if (!_reader.TryReadStruct<nint>(lookup + Poe2.ComponentLookUp.NameAndIndexBucket + 8, out var bLast)) return null;
+        var entries = ((long)bLast - (long)bFirst) / Poe2.ComponentLookUp.EntryStride;
+        if (bFirst == 0 || entries is <= 0 or > 256) return null;
+        var buf = new byte[entries * Poe2.ComponentLookUp.EntryStride];
+        if (_reader.TryReadBytes(bFirst, buf) < buf.Length) return null;
+        var map = new Dictionary<string, int>((int)entries, StringComparer.Ordinal);
+        for (var i = 0; i < entries; i++)
+        {
+            var off = i * Poe2.ComponentLookUp.EntryStride;
+            var namePtr = (nint)BitConverter.ToInt64(buf, off);
+            var u = (ulong)namePtr;
+            if (u < 0x10000 || u > 0x7FFFFFFFFFFF) continue;
+            var name = _reader.ReadStringUtf8(namePtr, 32);
+            if (name.Length > 0) map.TryAdd(name, BitConverter.ToInt32(buf, off + 8));
+        }
+        return map;
+    }
+
     /// <summary>Resolve a component address by name via EntityDetails → ComponentLookUp (StdBucket) → ComponentList.</summary>
     private nint ResolveComponent(nint entity, string name)
     {
@@ -1536,20 +1563,15 @@ public sealed class Poe2Live
         var compCount = ((long)compList.Last - (long)compList.First) / 8;
         if (compCount is <= 0 or > 256) return 0;
 
-        var bFirst = Ptr(lookup + Poe2.ComponentLookUp.NameAndIndexBucket);
-        if (!_reader.TryReadStruct<nint>(lookup + Poe2.ComponentLookUp.NameAndIndexBucket + 8, out var bLast)) return 0;
-        var entries = ((long)bLast - (long)bFirst) / Poe2.ComponentLookUp.EntryStride;
-        if (bFirst == 0 || entries is <= 0 or > 256) return 0;
-
-        for (long i = 0; i < entries; i++)
+        if (!_compIndex.TryGetValue(lookup, out var map))
         {
-            var e = bFirst + (nint)(i * Poe2.ComponentLookUp.EntryStride);
-            var namePtr = Ptr(e);
-            if (!_reader.TryReadStruct<int>(e + 8, out var index)) continue;
-            if (index < 0 || index >= compCount) continue;
-            if (_reader.ReadStringUtf8(namePtr, 32) != name) continue;
-            return Ptr(compList.First + (nint)(index * 8));
+            map = ReadComponentIndex(lookup);
+            if (map is null) return 0;
+            _compIndex[lookup] = map;
         }
+        if (!map.TryGetValue(name, out var index)) return 0;   // this entity type has no such component
+        if (index >= 0 && index < compCount) return Ptr(compList.First + (nint)(index * 8));
+        _compIndex.Remove(lookup);   // index doesn't fit this entity: stale map (lookup reused), re-read next call
         return 0;
     }
 
