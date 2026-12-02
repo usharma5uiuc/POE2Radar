@@ -177,6 +177,7 @@ public sealed class RadarApp : IDisposable
     private IReadOnlyList<Poe2Live.Landmark> _landmarks = Array.Empty<Poe2Live.Landmark>(); // world only
     private Poe2Live.TerrainData? _terrain;                 // world only
     private int _charLevel;                                 // world only (published in the snapshot)
+    private uint _lastAreaHash;                             // world only: hash half of the per-area key (C1)
     private nint _lastAreaInstance;                         // world only: terrain-cache invalidation + atlas anchor
 
     // ── Published lock-free snapshot: the world tick swaps this whole immutable record; the render thread
@@ -255,7 +256,7 @@ public sealed class RadarApp : IDisposable
     private readonly List<string> _selectedIds = new();                  // selected target ids (order drives the color slot)
     private List<SelectedPath> _selectedPaths = new();                   // one route per selected target (from trackers)
     private bool _selectionCapWarned;                                    // log the "cap reached" notice once
-    private nint _navTargetsArea = -1;                                   // AreaInstance the auto-nav was applied for
+    private (nint, uint) _navTargetsArea = (-1, 0);                                   // AreaInstance the auto-nav was applied for
     // Per-instance nav memory: the nav selection for each AreaInstance hash, so returning to a zone
     // (e.g. after a town trip, which re-resolves a fresh AreaInstance) RESTORES what was selected
     // instead of clearing it. AreaHash is the stable per-instance id (same instance → same hash;
@@ -1337,9 +1338,10 @@ public sealed class RadarApp : IDisposable
     /// </summary>
     private void WorldTick(nint inGameState, nint areaInstance, nint localPlayer)
     {
-        // AreaInstance is a fresh object per area — use its address to invalidate per-area caches.
-        if (areaInstance != _lastAreaInstance) { _terrain = null; _lastAreaInstance = areaInstance; }
+        // Per-area invalidation keys on (address, hash): a new AreaInstance can reuse the old address (C1).
         var areaHash = _live.AreaHash(areaInstance);
+        if (areaInstance != _lastAreaInstance || areaHash != _lastAreaHash)
+        { _terrain = null; _lastAreaInstance = areaInstance; _lastAreaHash = areaHash; }
         var areaLevel = _live.AreaLevel(areaInstance);
         var areaCode = _live.AreaCode(areaInstance);
         var player = _live.PlayerGrid(localPlayer) ?? NumVec2.Zero;
@@ -1446,9 +1448,9 @@ public sealed class RadarApp : IDisposable
         // On a zone change: drop the (now-stale) selection, then apply the persistent
         // auto-nav patterns against the new zone's targets. Keyed off the AreaInstance
         // address (a fresh object per area), same signal the per-area caches use.
-        if (areaInstance != _navTargetsArea)
+        if ((areaInstance, areaHash) != _navTargetsArea)
         {
-            _navTargetsArea = areaInstance;
+            _navTargetsArea = (areaInstance, areaHash);
             OnAreaChanged(areaHash);
         }
 

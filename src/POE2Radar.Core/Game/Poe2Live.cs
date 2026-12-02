@@ -36,7 +36,7 @@ public sealed class Poe2Live
     // Same budgeting for the (cheap, read-once) dropped-item identity reads.
     private int _itemReadBudget;
     private const int ItemReadBudgetPerPass = 12;
-    private nint _entCacheKey;   // AreaInstance address the entity caches were built for
+    private (nint, uint) _entCacheKey = NoArea;   // (AreaInstance address, AreaHash) the entity caches were built for
 
     // Reused across Entities() calls (tick thread only) to avoid per-tick allocations. The std::map
     // walk reads each 48-byte node in ONE ReadProcessMemory (fields are contiguous), not 5 syscalls.
@@ -128,10 +128,19 @@ public sealed class Poe2Live
         return false;
     }
 
-    /// <summary>Per-area instance hash. (Caches key on the AreaInstance address; this is for display/ID.)</summary>
+    // C1: per-area caches key on (address, hash), not the address alone. The allocator can give a new
+    // AreaInstance the freed one's address; the hash differs per instance. Both the world and render loops
+    // call AreaHash first every tick, so AreaKey normally reuses that read instead of issuing its own.
+    private nint _hashFor = -1; private uint _hash;
+    private (nint, uint) AreaKey(nint areaInstance)
+        => areaInstance == _hashFor ? (areaInstance, _hash) : (areaInstance, AreaHash(areaInstance));
+    private static readonly (nint, uint) NoArea = (-1, 0);
+
+    /// <summary>Per-area instance hash. Also refreshes the hash half of the per-area cache key.</summary>
     public uint AreaHash(nint areaInstance)
     {
         _reader.TryReadStruct<uint>(areaInstance + Poe2.AreaInstance.CurrentAreaHash, out var h);
+        _hashFor = areaInstance; _hash = h;
         return h;
     }
 
@@ -142,41 +151,44 @@ public sealed class Poe2Live
         return l;
     }
 
-    private string _areaCode = ""; private nint _areaCodeFor = -1;
+    private string _areaCode = ""; private (nint, uint) _areaCodeFor = NoArea;
 
     /// <summary>Area code identifier (e.g. "G1_town"). Cached per area.</summary>
     public string AreaCode(nint areaInstance)
     {
-        if (areaInstance == _areaCodeFor) return _areaCode;
-        _areaCodeFor = areaInstance;
+        var key = AreaKey(areaInstance);
+        if (key == _areaCodeFor) return _areaCode;
+        _areaCodeFor = key;
         var info = Ptr(areaInstance + Poe2.AreaInstance.AreaInfoPtr);
         var s = Ptr(info + Poe2.AreaInfo.Code);
         _areaCode = s == 0 ? "" : _reader.ReadStringUtf16(s, 64);
         return _areaCode;
     }
 
-    private string _areaName = ""; private nint _areaNameFor = -1;
+    private string _areaName = ""; private (nint, uint) _areaNameFor = NoArea;
 
     /// <summary>Area display name (e.g. "Glacial Tarn"). Cached per area.</summary>
     public string AreaName(nint areaInstance)
     {
-        if (areaInstance == _areaNameFor) return _areaName;
-        _areaNameFor = areaInstance;
+        var key = AreaKey(areaInstance);
+        if (key == _areaNameFor) return _areaName;
+        _areaNameFor = key;
         var info = Ptr(areaInstance + Poe2.AreaInstance.AreaInfoPtr);
         var s = Ptr(info + Poe2.AreaInfo.Name);
         _areaName = s == 0 ? "" : _reader.ReadStringUtf16(s, 64);
         return _areaName;
     }
 
-    private string _league = ""; private nint _leagueFor = -1;
+    private string _league = ""; private (nint, uint) _leagueFor = NoArea;
 
     /// <summary>Current league name as the game stores it (ServerData @ AreaInstance+0x580 → std::wstring
     /// +0x21E0). Matches poe.ninja/poe2scout's league Value verbatim, including the "HC " prefix — so it
     /// disambiguates the two IsCurrent leagues (softcore vs hardcore) for price auto-detect. Cached per area.</summary>
     public string LeagueName(nint areaInstance)
     {
-        if (areaInstance == _leagueFor) return _league;
-        _leagueFor = areaInstance;
+        var key = AreaKey(areaInstance);
+        if (key == _leagueFor) return _league;
+        _leagueFor = key;
         var serverData = Ptr(areaInstance + Poe2.AreaInstance.ServerDataPtr);
         _league = serverData == 0 ? "" : ReadStdWString(serverData + Poe2.ServerData.League);
         return _league;
@@ -342,11 +354,11 @@ public sealed class Poe2Live
     /// </summary>
     public List<EntityDot> Entities(nint areaInstance)
     {
-        if (areaInstance != _entCacheKey)
+        if (AreaKey(areaInstance) != _entCacheKey)
         {
             _renderAddr.Clear(); _lifeAddr.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
             _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear();
-            _entCacheKey = areaInstance;
+            _entCacheKey = AreaKey(areaInstance);
         }
 
         var dots = new List<EntityDot>(256);
@@ -688,7 +700,7 @@ public sealed class Poe2Live
     }
 
     private List<Landmark>? _landmarks;
-    private nint _landmarksKey = -1;
+    private (nint, uint) _landmarksKey = NoArea;
 
     /// <summary>Optional Overlay-supplied matcher: given a tile path, returns a friendly label (possibly
     /// empty) when the user wants that tile surfaced as a landmark, or null to ignore it. Lets users add
@@ -715,10 +727,10 @@ public sealed class Poe2Live
 
     /// <summary>Drop the cached per-area landmark scan so the next <see cref="Landmarks"/> call rebuilds
     /// it (e.g. after the user edits the custom landmark patterns from the dashboard).</summary>
-    public void InvalidateLandmarks() => _landmarksKey = -1;
+    public void InvalidateLandmarks() => _landmarksKey = NoArea;
 
     private List<string>? _tilePaths;
-    private nint _tilePathsKey = -1;
+    private (nint, uint) _tilePathsKey = NoArea;
 
     /// <summary>
     /// All DISTINCT terrain-tile paths in the area (sorted), scanned once per area and cached. This is
@@ -727,8 +739,10 @@ public sealed class Poe2Live
     /// </summary>
     public IReadOnlyList<string> TilePaths(nint areaInstance)
     {
-        if (areaInstance == _tilePathsKey && _tilePaths is not null) return _tilePaths;
-        _tilePathsKey = areaInstance;
+        AreaHash(areaInstance);   // API thread: nothing else on this reader refreshes the hash
+        var key = AreaKey(areaInstance);
+        if (key == _tilePathsKey && _tilePaths is not null) return _tilePaths;
+        _tilePathsKey = key;
         _tilePaths = ScanTilePaths(areaInstance);
         return _tilePaths;
     }
@@ -766,8 +780,9 @@ public sealed class Poe2Live
     /// </summary>
     public IReadOnlyList<Landmark> Landmarks(nint areaInstance)
     {
-        if (areaInstance == _landmarksKey && _landmarks is not null) return _landmarks;
-        _landmarksKey = areaInstance;
+        var key = AreaKey(areaInstance);
+        if (key == _landmarksKey && _landmarks is not null) return _landmarks;
+        _landmarksKey = key;
         _landmarks = ScanLandmarks(areaInstance);
         return _landmarks;
     }
@@ -912,7 +927,7 @@ public sealed class Poe2Live
     private readonly List<nint> _mapEls = new();
     private readonly HashSet<nint> _everHidden = new();  // elements observed with visible-bit clear
     private readonly HashSet<nint> _everVisible = new(); // elements observed with visible-bit set
-    private nint _mapCacheKey = -1;
+    private (nint, uint) _mapCacheKey = NoArea;
 
     /// <summary>
     /// Map UI state. The MapUiElements (DefaultShift=(0,-20), Zoom=0.5) are discovered once per area
@@ -926,9 +941,10 @@ public sealed class Poe2Live
     /// </summary>
     public MapUi ReadMap(nint inGameState, nint areaInstance)
     {
-        if (areaInstance != _mapCacheKey || _mapEls.Count == 0)
+        var mapKey = AreaKey(areaInstance);
+        if (mapKey != _mapCacheKey || _mapEls.Count == 0)
         {
-            _mapCacheKey = areaInstance;
+            _mapCacheKey = mapKey;
             _mapEls.Clear();
             _everHidden.Clear();
             _everVisible.Clear();
