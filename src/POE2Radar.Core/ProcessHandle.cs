@@ -35,9 +35,7 @@ public sealed class ProcessHandle : IDisposable
     /// <param name="candidateNames">Process names to search for (without ".exe"). Defaults cover standalone + Steam clients.</param>
     public static ProcessHandle? AttachToPoE(IReadOnlyList<string>? candidateNames = null)
     {
-        // PoE2 client process names (window title "Path of Exile 2"). Source: GameHelper2
-        // GameProcessName.cs — see resources/community-offsets.md.
-        candidateNames ??= ["PathOfExile", "PathOfExileSteam", "PathOfExile_x64", "PathOfExile_KG", "PathOfExileEGS"];
+        candidateNames ??= DefaultProcessNames;
 
         foreach (var name in candidateNames)
         {
@@ -61,6 +59,11 @@ public sealed class ProcessHandle : IDisposable
     /// Open the given PID for read access, locate the main EXE module, and return a handle wrapper.
     /// Throws Win32Exception on OpenProcess failure (typically ERROR_ACCESS_DENIED â€” re-run as admin).
     /// </summary>
+    /// <summary>PoE2 client process names (window title "Path of Exile 2"). Source: GameHelper2
+    /// GameProcessName.cs, see resources/community-offsets.md.</summary>
+    public static readonly string[] DefaultProcessNames =
+        ["PathOfExile", "PathOfExileSteam", "PathOfExile_x64", "PathOfExile_KG", "PathOfExileEGS"];
+
     public static ProcessHandle AttachToProcess(int processId, string? expectedProcessName = null)
     {
         var handle = NativeMethods.OpenProcess(
@@ -69,7 +72,12 @@ public sealed class ProcessHandle : IDisposable
             (uint)processId);
 
         if (handle == 0)
-            throw new Win32Exception(Marshal.GetLastWin32Error(), $"OpenProcess({processId}) failed");
+        {
+            var err = Marshal.GetLastWin32Error();
+            throw new Win32Exception(err, err == 5 // ERROR_ACCESS_DENIED
+                ? $"OpenProcess({processId}) access denied. Run POE2Radar as Administrator."
+                : $"OpenProcess({processId}) failed");
+        }
 
         try
         {

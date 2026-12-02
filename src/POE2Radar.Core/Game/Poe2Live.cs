@@ -107,14 +107,7 @@ public sealed class Poe2Live
         var gameState = Ptr(_gameStateSlot);
         if (gameState == 0) return false;
 
-        // InGameState = first element of the CurrentStatePtr StdVector; fall back to States[].
-        var candidates = new List<nint>(13);
-        var vecFirst = Ptr(gameState + Poe2.GameState.CurrentStatePtr);
-        if (vecFirst != 0) candidates.Add(Ptr(vecFirst));
-        for (var i = 0; i < Poe2.GameState.StateSlotCount; i++)
-            candidates.Add(Ptr(gameState + Poe2.GameState.States + (nint)(i * Poe2.GameState.StateSlotStride)));
-
-        foreach (var igs in candidates)
+        foreach (var igs in InGameStateCandidates(gameState))
         {
             if (igs == 0) continue;
             var ai = Ptr(igs + Poe2.InGameState.AreaInstanceData);
@@ -126,6 +119,48 @@ public sealed class Poe2Live
             return true;
         }
         return false;
+    }
+
+    // InGameState = first element of the CurrentStatePtr StdVector; fall back to States[]. Reused per call.
+    private readonly List<nint> _igsCandidates = new(13);
+    private List<nint> InGameStateCandidates(nint gameState)
+    {
+        _igsCandidates.Clear();
+        var vecFirst = Ptr(gameState + Poe2.GameState.CurrentStatePtr);
+        if (vecFirst != 0) _igsCandidates.Add(Ptr(vecFirst));
+        for (var i = 0; i < Poe2.GameState.StateSlotCount; i++)
+            _igsCandidates.Add(Ptr(gameState + Poe2.GameState.States + (nint)(i * Poe2.GameState.StateSlotStride)));
+        return _igsCandidates;
+    }
+
+    /// <summary>Why <see cref="TryResolve"/> fails: the furthest hop any InGameState candidate reached,
+    /// with the address and offset that broke. Bootstrap diagnostic only.</summary>
+    public string DescribeResolveFailure()
+    {
+        const string fix = " At login/character select this is expected; inside a zone the offset drifted: " +
+                           "run POE2Radar.Research --recover, then --verify-fields.";
+        var gameState = Ptr(_gameStateSlot);
+        if (gameState == 0) return $"GameState slot 0x{_gameStateSlot:X} holds no pointer." + fix;
+        var (depth, why) = (0, $"GameState 0x{gameState:X}: no InGameState at CurrentStatePtr (+0x{Poe2.GameState.CurrentStatePtr:X}) " +
+                               $"or States[] (+0x{Poe2.GameState.States:X}).");
+        foreach (var igs in InGameStateCandidates(gameState))
+        {
+            if (igs == 0) continue;
+            var ai = Ptr(igs + Poe2.InGameState.AreaInstanceData);
+            if (ai == 0)
+            {
+                if (depth < 1) (depth, why) = (1, $"InGameState 0x{igs:X} -> AreaInstance (+0x{Poe2.InGameState.AreaInstanceData:X}) is null.");
+                continue;
+            }
+            var lp = Ptr(ai + Poe2.AreaInstance.LocalPlayer);
+            if (lp == 0)
+            {
+                if (depth < 2) (depth, why) = (2, $"AreaInstance 0x{ai:X} -> LocalPlayer (+0x{Poe2.AreaInstance.LocalPlayer:X}) is null.");
+                continue;
+            }
+            if (depth < 3) (depth, why) = (3, $"LocalPlayer 0x{lp:X} metadata is \"{ReadMetadata(lp)}\", expected \"Metadata/...\".");
+        }
+        return why + fix;
     }
 
     // C1: per-area caches key on (address, hash), not the address alone. The allocator can give a new

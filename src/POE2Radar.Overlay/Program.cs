@@ -11,12 +11,15 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; userQuit = true; current?
 // Attach → resolve → run. When the game exits, tear everything down and wait for it to come back (C4).
 for (var first = true; !userQuit; first = false)
 {
-    using var process = ProcessHandle.AttachToPoE();
+    ProcessHandle? attached;
+    try { attached = ProcessHandle.AttachToPoE(); }
+    catch (System.ComponentModel.Win32Exception ex) { Console.Error.WriteLine(ex.Message); return 3; }
+    using var process = attached;
     if (process is null)
     {
         if (first)
         {
-            Console.Error.WriteLine("PoE2 not running (no matching process found).");
+            Console.Error.WriteLine($"PoE2 not running. Looked for: {string.Join(", ", ProcessHandle.DefaultProcessNames.Select(n => n + ".exe"))}.");
             return 1;
         }
         Thread.Sleep(2000);
