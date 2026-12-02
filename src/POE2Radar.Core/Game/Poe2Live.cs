@@ -786,22 +786,38 @@ public sealed class Poe2Live
         return _tilePaths;
     }
 
+    /// <summary>Every tile's TgtFilePtr in tile-index order, from ONE bulk read of the tile array (was one
+    /// pointer read per tile). Null when the terrain header is implausible or the read comes up short.</summary>
+    private nint[]? ReadTileTgtPtrs(nint areaInstance, out long tilesX)
+    {
+        var terrain = areaInstance + Poe2.AreaInstance.TerrainMetadata;
+        if (!_reader.TryReadStruct<long>(terrain + Poe2.Terrain.TotalTiles, out tilesX) || tilesX <= 0) return null;
+        var first = Ptr(terrain + Poe2.Terrain.TileDetailsPtr);
+        if (!_reader.TryReadStruct<nint>(terrain + Poe2.Terrain.TileDetailsPtr + 8, out var last) || first == 0) return null;
+        var count = ((long)last - (long)first) / Poe2.TileStructureSize;
+        if (count is <= 0 or > 1_000_000) return null;
+        var raw = new byte[count * Poe2.TileStructureSize];
+        if (_reader.TryReadBytes(first, raw) < raw.Length) return null;
+        var tgts = new nint[count];
+        for (var i = 0; i < count; i++)
+        {
+            var p = BitConverter.ToInt64(raw, i * Poe2.TileStructureSize + Poe2.TileStructure.TgtFilePtr);
+            tgts[i] = p is < 0x10000 or > 0x7FFFFFFFFFFF ? 0 : (nint)p;   // same plausibility gate as Ptr
+        }
+        return tgts;
+    }
+
     private List<string> ScanTilePaths(nint areaInstance)
     {
         var result = new List<string>();
-        var terrain = areaInstance + Poe2.AreaInstance.TerrainMetadata;
-        if (!_reader.TryReadStruct<long>(terrain + Poe2.Terrain.TotalTiles, out var tilesX) || tilesX <= 0) return result;
-        var first = Ptr(terrain + Poe2.Terrain.TileDetailsPtr);
-        if (!_reader.TryReadStruct<nint>(terrain + Poe2.Terrain.TileDetailsPtr + 8, out var last) || first == 0) return result;
-        var count = ((long)last - (long)first) / Poe2.TileStructureSize;
-        if (count is <= 0 or > 1_000_000) return result;
+        var tgts = ReadTileTgtPtrs(areaInstance, out _);
+        if (tgts is null) return result;
 
-        // Distinct by TgtFilePtr (one read per tile type — dozens, not per tile), collect the paths.
+        // Distinct by TgtFilePtr (one string read per tile type — dozens, not per tile), collect the paths.
         var seenPtr = new HashSet<nint>();
         var paths = new HashSet<string>(StringComparer.Ordinal);
-        for (long i = 0; i < count; i++)
+        foreach (var tgt in tgts)
         {
-            var tgt = Ptr(first + (nint)(i * Poe2.TileStructureSize) + Poe2.TileStructure.TgtFilePtr);
             if (tgt == 0 || !seenPtr.Add(tgt)) continue;
             var p = ReadStdWString(tgt + Poe2.TgtFileStruct.TgtPath);
             if (!string.IsNullOrEmpty(p)) paths.Add(p);
@@ -830,12 +846,8 @@ public sealed class Poe2Live
     {
         var result = new List<Landmark>();
         var areaCode = AreaCode(areaInstance);
-        var terrain = areaInstance + Poe2.AreaInstance.TerrainMetadata;
-        if (!_reader.TryReadStruct<long>(terrain + Poe2.Terrain.TotalTiles, out var tilesX) || tilesX <= 0) return result;
-        var first = Ptr(terrain + Poe2.Terrain.TileDetailsPtr);
-        if (!_reader.TryReadStruct<nint>(terrain + Poe2.Terrain.TileDetailsPtr + 8, out var last) || first == 0) return result;
-        var count = ((long)last - (long)first) / Poe2.TileStructureSize;
-        if (count is <= 0 or > 1_000_000) return result;
+        var tgts = ReadTileTgtPtrs(areaInstance, out var tilesX);
+        if (tgts is null) return result;
 
         // Collect each kept path's tile cells (in tile-index space) so we can CLUSTER them spatially
         // rather than average every instance into one centroid. A reusable tile (e.g. a "stairs up"
@@ -846,10 +858,9 @@ public sealed class Poe2Live
         var pathCache = new Dictionary<nint, string?>();
         var cellsByPath = new Dictionary<string, List<(int tx, int ty)>>();
 
-        for (long i = 0; i < count; i++)
+        for (var i = 0; i < tgts.Length; i++)
         {
-            var tile = first + (nint)(i * Poe2.TileStructureSize);
-            var tgtFile = Ptr(tile + Poe2.TileStructure.TgtFilePtr);
+            var tgtFile = tgts[i];
             if (tgtFile == 0) continue;
             if (!pathCache.TryGetValue(tgtFile, out var path))
             {
