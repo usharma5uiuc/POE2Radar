@@ -2,7 +2,8 @@
 
 Branch `optimizations` on `usharma5uiuc/POE2Radar`, pushed. Every commit builds with
 `dotnet build -c Release` at 0 warnings / 0 errors (upstream baseline a23cdb6 was also 0/0).
-Paused 2026-12-02 at 90% weekly usage (Pro plan, resets 2026-12-04 18:00 UTC) on the user's request.
+All planned optimization items are done. Stopped 2026-12-02 at 92% weekly usage (Pro plan, resets
+2026-12-04 18:00 UTC). Nothing has been run against the live game yet.
 
 ## Done (one commit each)
 | Commit | Item |
@@ -17,41 +18,52 @@ Paused 2026-12-02 at 90% weekly usage (Pro plan, resets 2026-12-04 18:00 UTC) on
 | b00e86c | 2.4: map-element rediscovery back-off (1.5 s), reused BFS buffers, one block read per element, actionable log after 4 failures |
 | 4e6769d | 2.3: ComponentLookUp name->index cache per lookup pointer, cleared on area change |
 | 24b5c53 | 2.2: high-res waitable-timer pacer (fallback: old sleep+spin); 5 Hz idle for both loops when unfocused |
+| a072e4f | 2.5 A*: skip stale queue pops, no diagonal corner-cutting, reused open queue |
+| 90dd417 | 6: process-not-found lists exe names; access denied -> "Run as Administrator"; AOB miss prints module size + PE timestamp + Research recovery steps; chain miss names the failing hop |
+| 27d88a5 | 6: read-failure log, one line per distinct NTSTATUS per 60 s (null-address reads excluded) |
+| b6353bb | 2.6: hovered-item BFS carries parent position, one block read per node, cursor-in-rect before RenderItem lookup [L] |
+| 3999e55 | 2.7: TryResolve skips the LocalPlayer metadata read when the pointer is unchanged |
+| 889cd18 | 2.7: tile scans read all TgtFilePtrs with one bulk read [L] |
+| e042c12 | 2.5: flow fields for static nav targets (built on second request, LRU of 4); A* kept for moving targets |
+| 8853d15 | 2.1: DirectComposition renderer; falls back to the layered window on init failure or `LegacyLayeredPresent: true`; empty frames skipped [L] |
+| 4bd3e17 | 5.2: explored-area tint, opt-in `ShowExplored` (dashboard toggle); needs Show terrain on [L] |
 
 C6 needed nothing: upstream `RadarApp.Dispose` already joins the world thread (1 s timeout).
+Skipped from 2.7 as negligible: `ReadPointerChain` overloads (no hot callers), `RadarState` at world rate,
+`WorldItem` fold, `BuildItemLabels` HashSet.
 
 ## Measured (offline only)
-Pacer alone, 144 Hz cap, 4 s, empty frames (`scratchpad/pacer/pacer.cs`, `dotnet run pacer.cs`):
-- old sleep+spin: 17.5% of one core, 122.9 fps, p99 frame 15.92 ms
-- new hi-res timer: 0.0% of one core, 140.8 fps, p99 frame 7.47 ms
+- Pacer, 144 Hz cap, empty frames: old sleep+spin 17.5% of a core / p99 15.92 ms; new timer 0.0% / p99 7.47 ms.
+- Pathing, 1500x1500 grid, 25% blocked, corner to corner: A* 94 ms; flow field build 265 ms, walk 0.015 ms.
+  531 random pairs: field paths legal and never costlier than A*.
+- Present, 2576x1456, 300 frames: DirectComposition 1.41 ms CPU/frame vs layered 2.66 ms. Both render
+  correctly, transparent pixels show through, WindowFromPoint passes through (dev machine only).
 Everything else needs PoE2 running: compare `/state` `perf`, `worldMs`, `renderMs`, `fps` against
 upstream v0.18.0 in the same map.
 
-## Next, in order
-1. 2.5 A* fixes in `Core/Pathfinding/AStar.cs` (not started, file untouched):
-   - stale pops: enqueue with g, skip a pop whose g > `_gScore[idx]` (use `PriorityQueue<(int idx, float g), float>`).
-   - corner cutting: for diagonal (dx,dy) skip when `pf.Read(cx+dx,cy)==0 || pf.Read(cx,cy+dy)==0`.
-2. Section 6 messages: rate-limited log helper (one line per distinct cause per N s) using
-   `MemoryReader.DescribeStatus`; chain-hop failure messages in `Bootstrap` / `TryResolve`; process-not-found
-   should list the names searched; OpenProcess access denied -> "run as Administrator".
-3. 2.6 rect math (carry parent unscaled pos down the BFS; cursor-in-rect before `ResolveComponent(it,"RenderItem")`).
-4. 2.7 small items (shared tile pass for `ScanLandmarks`/`ScanTilePaths`, `TryResolve` list reuse,
-   `ReadPointerChain` overloads, build `RadarState` at world rate, fold `WorldItem` into category,
-   `BuildItemLabels` HashSet cache).
-5. 2.1 DirectComposition renderer behind a fallback setting (see spec section 1 row; biggest item).
-6. 2.5 flow fields for static targets, A* kept for moving targets; route interface only as wide as needed.
-Deferred by user: 5.2-5.5, offset health check / patch detection / `--recover-all`, entity-cache sweep.
+## Next
+1. User runs the in-game checklist below and reports failures.
+2. Possible follow-up: device-lost recovery for the DComp path (neither renderer has it; add only if seen).
+Deferred by user: 5.2-5.5, offset health check / patch detection / `--recover-all`, entity-cache sweep,
+dead `FogBitmap`/`ExplorationTracker` code left in place.
 
 ## In-game test checklist (user, [L])
-1. Start overlay with PoE2 running as before. Console shows no "Auto-flask"; F8 does nothing; no keys sent.
-2. Dashboard: no Auto-Flask card; HP/mana/ES bars still move; settings save (POST works from the dashboard).
-3. Monster HP bars appear and drop as monsters take damage (vital heal still working).
-4. `/state` has `perf` with non-zero `readsPerSec`/`cpuPct`. Note values in a map with the map open.
-5. Alt-tab away: `fps` in `/state` drops to ~5 and `cpuPct` falls; alt-tab back: overlay resumes at cap.
-6. Character name, league, area name, entity labels and tile landmarks read correctly (C2 wstring change).
-7. Zone a few times incl. town <-> map <-> same map again: no stale entities/landmarks/terrain (C1).
-8. Toggle the map with Tab repeatedly in several zones: map overlay tracks (2.4 one-block read).
-9. Close PoE2 with the overlay running: console says "PoE2 closed. Waiting..."; relaunch and enter a zone:
-   overlay reattaches and draws; tray icon still works; F9 still quits (C4).
-10. From another site (or `curl -H "Origin: https://example.com" -X POST localhost:7777/api/settings -d "{}"`)
-    a write returns 403; the dashboard's own writes still succeed (C5).
+1. Start overlay with PoE2 running. Console shows "Renderer: DirectComposition"; no "Auto-flask"; F8 does nothing; no keys sent.
+2. Overlay draws, is transparent and click-through. If not: set `LegacyLayeredPresent: true` in
+   `radar_settings.json`, restart, confirm "Renderer: layered window" works.
+3. Dashboard: no Auto-Flask card; HP/mana/ES bars move; settings save (POST works from the dashboard).
+4. Monster HP bars appear and drop as monsters take damage (vital heal still working).
+5. `/state` has `perf` with non-zero `readsPerSec`/`cpuPct`; `cpuPct` with the map open lower than upstream.
+6. Alt-tab away: `fps` drops to ~5 and `cpuPct` falls; alt-tab back: overlay resumes at cap.
+7. Character name, league, area name, entity labels correct (C2 wstring change).
+8. Landmarks and the tile picker fill in after zoning (bulk tile read).
+9. Zone a few times incl. town <-> map <-> same map again: no stale entities/landmarks/terrain (C1).
+10. Toggle the map with Tab repeatedly in several zones: map overlay tracks (2.4).
+11. Hover items in stash and inventory: the price chip anchors on the hovered slot (2.6).
+12. Nav lines to a landmark: no cutting through wall corners; line updates instantly while moving (2.5).
+13. Close PoE2 with the overlay running: "PoE2 closed. Waiting..."; relaunch: overlay reattaches; tray
+    icon and F9 still work (C4). Read-failure lines appear at most once per cause per minute.
+14. From another origin (`curl -H "Origin: https://example.com" -X POST localhost:7777/api/settings -d "{}"`)
+    a write returns 403; the dashboard's own writes succeed (C5).
+15. Run the overlay before PoE2 starts, and once without admin: messages list the exe names / say "Run as Administrator".
+16. Turn on "Show explored" in the dashboard, walk a map, open the map: unvisited ground is dimmed, visited ground clear; town portal back in keeps it.
