@@ -208,7 +208,9 @@ public sealed class RadarApp : IDisposable
     private long _perfReads, _perfBytes, _perfFails;     // reader totals at the last sample (render thread only)
     private TimeSpan _perfCpu;                           // process CPU time at the last sample
     private readonly long[] _failSeen = new long[3];     // per-reader FailedReads at the last LogReadFailures
-    private readonly Dictionary<int, long> _failLoggedAt = []; // NTSTATUS -> last console line (TickCount64)
+    private readonly HashSet<int> _failStatuses = [];   // non-null NTSTATUSes sampled this window
+    private long _failWindowStart = Environment.TickCount64, _failWindowBase;   // window start + RealFailedReads sum then
+    private int _failHotWindows;                         // consecutive minutes above HotFailPerSec
     private int _autoHz = 144;                     // detected refresh of the monitor the game is on (FpsCap=0 → auto; 144 = pre-detection fallback)
     private bool _autoHzLogged;                     // log the first successful detection (proves it read the monitor, not the fallback)
     private DateTime _nextHzCheckUtc = DateTime.MinValue;
@@ -298,23 +300,37 @@ public sealed class RadarApp : IDisposable
         LogReadFailures();
     }
 
-    // One console line per distinct NTSTATUS per minute while reads fail. Null-address "failures" are routine
-    // (empty pointer slots) and skipped; perf.failedPerSec still counts them.
+    // Read failures are routine while monsters die and zones load (stale entity pointers), so stay quiet unless
+    // the non-null failure rate averages >= HotFailPerSec over a whole minute; suggest offset drift only after
+    // three such minutes in a row. perf.failedPerSec in /state still counts everything.
+    // ponytail: fixed threshold from one mapping session (normal churn ~10-30/s incl. null); tune if real drift hides below it.
+    private const double HotFailPerSec = 50;
+
     private void LogReadFailures()
     {
         ReadOnlySpan<MemoryReader> readers = [_reader, _readerRender, _readerApi];
-        var now = Environment.TickCount64;
+        long real = 0;
         for (var i = 0; i < readers.Length; i++)
         {
+            real += readers[i].RealFailedReads;
             var f = readers[i].FailedReads;
             if (f == _failSeen[i]) continue;
             _failSeen[i] = f;
-            var st = readers[i].LastStatus;
-            if (st == MemoryReader.StatusNullAddress) continue;
-            if (_failLoggedAt.TryGetValue(st, out var t) && now - t < 60_000) continue;
-            _failLoggedAt[st] = now;
-            Console.WriteLine($"Read failures ({_perf.FailedPerSec:F0}/s total incl. null): {MemoryReader.DescribeStatus(st)}");
+            if (readers[i].LastStatus != MemoryReader.StatusNullAddress) _failStatuses.Add(readers[i].LastStatus);
         }
+
+        var now = Environment.TickCount64;
+        if (now - _failWindowStart < 60_000) return;
+        var rate = (real - _failWindowBase) * 1000.0 / (now - _failWindowStart);
+        _failWindowStart = now; _failWindowBase = real;
+        if (rate < HotFailPerSec) { _failHotWindows = 0; _failStatuses.Clear(); return; }
+
+        var names = string.Join(", ", _failStatuses.Select(s => MemoryReader.DescribeStatus(s).Split(':')[0]));
+        _failStatuses.Clear();
+        Console.WriteLine($"Read failures high: {rate:F0}/s over the last minute ({names}).");
+        if (++_failHotWindows == 3)
+            Console.WriteLine("  High for 3 minutes in a row: an offset has likely drifted. Run POE2Radar.Research " +
+                "--verify-fields (and --recover first if the chain itself fails).");
     }
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot)

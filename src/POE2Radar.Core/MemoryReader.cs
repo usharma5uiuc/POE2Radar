@@ -20,6 +20,7 @@ public sealed class MemoryReader
     private long _readCount;
     private long _readBytes;
     private long _failedReads;
+    private long _realFailedReads;   // failures other than null-address (empty pointer slots are routine)
 
     public MemoryReader(ProcessHandle process)
     {
@@ -30,6 +31,7 @@ public sealed class MemoryReader
     public long ReadCount => Interlocked.Read(ref _readCount);
     public long BytesRead => Interlocked.Read(ref _readBytes);
     public long FailedReads => Interlocked.Read(ref _failedReads);
+    public long RealFailedReads => Interlocked.Read(ref _realFailedReads);
 
     /// <summary>NTSTATUS of the most recent failed read on this reader (0 = none yet). Each reader stack is
     /// owned by one thread, so this is per-thread in practice. See <see cref="DescribeStatus"/>.</summary>
@@ -205,6 +207,7 @@ public sealed class MemoryReader
         {
             LastStatus = StatusNoHandle;
             Interlocked.Increment(ref _failedReads);
+            Interlocked.Increment(ref _realFailedReads);
             return false;
         }
         if (address == 0 || size == 0)
@@ -224,6 +227,7 @@ public sealed class MemoryReader
 
         LastStatus = status;
         Interlocked.Increment(ref _failedReads);
+        Interlocked.Increment(ref _realFailedReads);
         return false;
     }
 
