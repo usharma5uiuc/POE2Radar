@@ -1522,10 +1522,14 @@ public sealed class Poe2Live
 
     private string ReadStdWString(nint addr)
     {
-        if (!_reader.TryReadStruct<int>(addr + 0x10, out var len) || len <= 0 || len > 1024) return string.Empty;
-        if (len < 8) return _reader.ReadStringUtf16(addr, len);
+        // MSVC std::wstring: 16-byte inline buffer / heap pointer @+0x00, size @+0x10, capacity @+0x18.
+        // Inline (SSO) iff capacity < 8. Deciding by length misreads a short string that lives on the heap
+        // (e.g. one that grew past 7 chars and then shrank).
+        if (!_reader.TryReadStruct<long>(addr + 0x10, out var len) || len <= 0 || len > 1024) return string.Empty;
+        if (!_reader.TryReadStruct<long>(addr + 0x18, out var cap) || cap < len) return string.Empty;
+        if (cap < 8) return _reader.ReadStringUtf16(addr, (int)len);
         var ptr = Ptr(addr);
-        return ptr == 0 ? string.Empty : _reader.ReadStringUtf16(ptr, len);
+        return ptr == 0 ? string.Empty : _reader.ReadStringUtf16(ptr, (int)len);
     }
 
     /// <summary>Safe pointer read: 0 on failure or implausible (non-user-mode) value.</summary>
