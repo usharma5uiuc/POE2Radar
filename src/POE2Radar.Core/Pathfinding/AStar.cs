@@ -21,17 +21,17 @@ public readonly record struct Path(bool Found, float Cost, IReadOnlyList<PathCel
 /// </summary>
 public sealed class AStar
 {
-    // 8-neighbor offsets: (dx, dy, baseStepCost). Stack-friendly fixed-size data.
-    private static readonly (int dx, int dy, float cost)[] Neighbors =
+    // 8-neighbor offsets: (dx, dy, baseStepCost). Opposites sit at k and k^1 (FlowField relies on it).
+    internal static readonly (int dx, int dy, float cost)[] Neighbors =
     {
         ( 1,  0, 1f),
         (-1,  0, 1f),
         ( 0,  1, 1f),
         ( 0, -1, 1f),
         ( 1,  1, 1.4142136f),
+        (-1, -1, 1.4142136f),
         ( 1, -1, 1.4142136f),
         (-1,  1, 1.4142136f),
-        (-1, -1, 1.4142136f),
     };
 
     private readonly int _width;
@@ -158,7 +158,7 @@ public sealed class AStar
         return new Path(true, cost, cells);
     }
 
-    private (int x, int y) SnapToWalkable(ICellReader pf, int x, int y, int maxRadius = 32)
+    internal static (int x, int y) SnapToWalkable(ICellReader pf, int x, int y, int maxRadius = 32)
     {
         for (var r = 1; r <= maxRadius; r++)
         {
@@ -169,7 +169,7 @@ public sealed class AStar
                     if (Math.Abs(dx) != r && Math.Abs(dy) != r) continue;
                     var nx = x + dx;
                     var ny = y + dy;
-                    if ((uint)nx >= (uint)_width || (uint)ny >= (uint)_height) continue;
+                    if ((uint)nx >= (uint)pf.Width || (uint)ny >= (uint)pf.Height) continue;
                     if (pf.Read(nx, ny) > 0) return (nx, ny);
                 }
             }
