@@ -170,6 +170,11 @@ public sealed class ProcessHandle : IDisposable
         }
     }
 
+    /// <summary>True once the game process has exited (or the handle is unusable). Works with the
+    /// PROCESS_QUERY_LIMITED_INFORMATION access the handle is opened with. One cheap syscall.</summary>
+    public bool HasExited =>
+        Handle == 0 || !NativeMethods.GetExitCodeProcess(Handle, out var code) || code != NativeMethods.STILL_ACTIVE;
+
     public void Dispose()
     {
         if (Handle != 0)

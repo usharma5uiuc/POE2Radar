@@ -276,6 +276,10 @@ public sealed class RadarApp : IDisposable
 
     public void RequestShutdown() => _shutdown = true;
 
+    /// <summary>Set when Run stopped because the game process exited (Program then waits and reattaches),
+    /// as opposed to a user quit (F9 / tray / Ctrl+C).</summary>
+    public bool GameExited { get; private set; }
+
     /// <summary>Rates since the previous sample, summed over all three reader stacks (world / render / API),
     /// plus process CPU% normalised to all cores. Baseline numbers for the optimization pass.</summary>
     private void SamplePerf(double seconds)
@@ -665,6 +669,8 @@ public sealed class RadarApp : IDisposable
                 {
                     _fps = (float)(fpsFrames * 1000.0 / fpsSw.Elapsed.TotalMilliseconds);
                     SamplePerf(fpsSw.Elapsed.TotalSeconds);
+                    // Game closed or crashed: stop instead of reading a dead handle forever (C4).
+                    if (_process.HasExited) { GameExited = true; _shutdown = true; }
                     fpsFrames = 0; fpsSw.Restart();
                 }
                 // Pace to the configured cap against ELAPSED time (incl. the Tick render cost), not a fixed

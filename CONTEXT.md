@@ -17,9 +17,8 @@ Decisions / gotchas:
   Flags < Shift < DefaultShift < Zoom (true for the 2026-09-05 offsets). Re-check if offsets reorder.
 - 2.2: `_idle` set by the render loop (PoE2 not foreground and AlwaysShowOverlay off) also slows the world
   loop to 5 Hz. Hotkeys are polled at 5 Hz while idle.
-- C4 exit detection (`GetExitCodeProcess`) and the reattach loop were removed at the user's request:
-  the overlay keeps the handle until quit, like upstream. `OverlayWindow.Dispose` still unregisters
-  "POE2RadarOverlay" (harmless hygiene).
+- C4: `RadarApp.GameExited`; `Program.cs` loops attach -> Bootstrap -> Run. `OverlayWindow.Dispose`
+  unregisters "POE2RadarOverlay" because the class held the old instance's WndProc delegate.
 - Commits use a repo-local identity (`usharma5uiuc` + GitHub noreply email), not the user's real email.
 - Edits were made with Python scripts; the working tree is LF and git warns LF->CRLF (harmless).
-- [L] = needs a live PoE2 session: C2, C1, 2.4, idle mode. See PROGRESS.md checklist.
+- [L] = needs a live PoE2 session: C2, C4, C1, 2.4, idle mode. See PROGRESS.md checklist.
