@@ -928,6 +928,14 @@ public sealed class Poe2Live
     private readonly HashSet<nint> _everHidden = new();  // elements observed with visible-bit clear
     private readonly HashSet<nint> _everVisible = new(); // elements observed with visible-bit set
     private (nint, uint) _mapCacheKey = NoArea;
+    // 2.4: discovery is a whole-UI BFS (up to 30k nodes). When it finds nothing (UI not built yet, or offset
+    // drift after a patch) retry at most every MapRetryMs instead of every render frame, and say so once.
+    private const int MapRetryMs = 1500, MapWarnAfterFailures = 4;
+    private long _mapNextDiscover;
+    private int _mapFailures;
+    private readonly Queue<nint> _bfsQueue = new();
+    private readonly HashSet<nint> _bfsVisited = new();
+    private readonly byte[] _mapBody = new byte[Poe2.MapUiElement.Zoom + 8];
 
     /// <summary>
     /// Map UI state. The MapUiElements (DefaultShift=(0,-20), Zoom=0.5) are discovered once per area
@@ -942,13 +950,24 @@ public sealed class Poe2Live
     public MapUi ReadMap(nint inGameState, nint areaInstance)
     {
         var mapKey = AreaKey(areaInstance);
-        if (mapKey != _mapCacheKey || _mapEls.Count == 0)
+        var now = Environment.TickCount64;
+        if (mapKey != _mapCacheKey || (_mapEls.Count == 0 && now >= _mapNextDiscover))
         {
+            if (mapKey != _mapCacheKey) _mapFailures = 0;
             _mapCacheKey = mapKey;
             _mapEls.Clear();
             _everHidden.Clear();
             _everVisible.Clear();
-            DiscoverMapElements(inGameState);
+            var searched = DiscoverMapElements(inGameState);
+            if (_mapEls.Count == 0)
+            {
+                _mapNextDiscover = now + MapRetryMs;
+                if (++_mapFailures == MapWarnAfterFailures)
+                    Console.WriteLine($"Poe2Live: map UI elements not found after {_mapFailures} tries ({searched} UI nodes " +
+                        $"searched for DefaultShift=(0,-20) @+0x{Poe2.MapUiElement.DefaultShift:X}). Map overlay disabled in " +
+                        "this area. If it persists across zones, the UiElement/MapUiElement offsets likely drifted after a " +
+                        "patch: run POE2Radar.Research --verify-fields, then --map-watch (toggle the map).");
+            }
         }
 
         var visibleCount = 0;
@@ -978,13 +997,14 @@ public sealed class Poe2Live
         return new MapUi(visibleCount >= 2, anyUi.ShiftX, anyUi.ShiftY, anyUi.Zoom);
     }
 
-    private void DiscoverMapElements(nint inGameState)
+    /// <summary>BFS the UI tree for map elements into _mapEls. Returns the number of nodes visited.</summary>
+    private int DiscoverMapElements(nint inGameState)
     {
         var uiRoot = Ptr(inGameState + Poe2.InGameState.UiRoot);
-        if (uiRoot == 0) return;
-        var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
-        var visited = new HashSet<nint>();
-        var body = new byte[Poe2.MapUiElement.Zoom + 8];
+        if (uiRoot == 0) return 0;
+        var queue = _bfsQueue; queue.Clear(); queue.Enqueue(uiRoot);
+        var visited = _bfsVisited; visited.Clear();
+        var body = _mapBody;
         while (queue.Count > 0 && visited.Count < 30000)
         {
             var el = queue.Dequeue();
@@ -1005,16 +1025,21 @@ public sealed class Poe2Live
             if (zoom is <= 0.05f or >= 8f) continue;
             _mapEls.Add(el);
         }
+        return visited.Count;
     }
 
     private bool TryReadMapElement(nint el, out bool visible, out float shiftX, out float shiftY, out float zoom)
     {
+        // One read of the contiguous Flags..Zoom block instead of 5 separate reads (2.4).
         visible = false; shiftX = shiftY = zoom = 0;
-        if (!_reader.TryReadStruct<float>(el + Poe2.MapUiElement.DefaultShift + 4, out var dsy) || dsy != -20f) return false;
-        _reader.TryReadStruct<float>(el + Poe2.MapUiElement.Shift, out shiftX);
-        _reader.TryReadStruct<float>(el + Poe2.MapUiElement.Shift + 4, out shiftY);
-        _reader.TryReadStruct<float>(el + Poe2.MapUiElement.Zoom, out zoom);
-        visible = IsVisible(el);
+        const int start = Poe2.UiElement.Flags, len = Poe2.MapUiElement.Zoom + 4 - start;
+        Span<byte> b = stackalloc byte[len];
+        if (_reader.TryReadBytes(el + start, b) < len) return false;
+        if (BitConverter.ToSingle(b[(Poe2.MapUiElement.DefaultShift + 4 - start)..]) != -20f) return false;
+        shiftX = BitConverter.ToSingle(b[(Poe2.MapUiElement.Shift - start)..]);
+        shiftY = BitConverter.ToSingle(b[(Poe2.MapUiElement.Shift + 4 - start)..]);
+        zoom = BitConverter.ToSingle(b[(Poe2.MapUiElement.Zoom - start)..]);
+        visible = (BitConverter.ToUInt32(b) & (1u << Poe2.UiElement.FlagVisibleBit)) != 0;
         return true;
     }
 
