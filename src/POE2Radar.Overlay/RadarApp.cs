@@ -207,6 +207,8 @@ public sealed class RadarApp : IDisposable
     private volatile PerfSample _perf = PerfSample.Zero; // read-call / bytes / CPU rates over the fps window — /state
     private long _perfReads, _perfBytes, _perfFails;     // reader totals at the last sample (render thread only)
     private TimeSpan _perfCpu;                           // process CPU time at the last sample
+    private readonly long[] _failSeen = new long[3];     // per-reader FailedReads at the last LogReadFailures
+    private readonly Dictionary<int, long> _failLoggedAt = []; // NTSTATUS -> last console line (TickCount64)
     private int _autoHz = 144;                     // detected refresh of the monitor the game is on (FpsCap=0 → auto; 144 = pre-detection fallback)
     private bool _autoHzLogged;                     // log the first successful detection (proves it read the monitor, not the fallback)
     private DateTime _nextHzCheckUtc = DateTime.MinValue;
@@ -293,6 +295,26 @@ public sealed class RadarApp : IDisposable
                 (float)((fails - _perfFails) / seconds),
                 (float)((cpu - _perfCpu).TotalSeconds / seconds / Environment.ProcessorCount * 100.0));
         _perfReads = reads; _perfBytes = bytes; _perfFails = fails; _perfCpu = cpu;
+        LogReadFailures();
+    }
+
+    // One console line per distinct NTSTATUS per minute while reads fail. Null-address "failures" are routine
+    // (empty pointer slots) and skipped; perf.failedPerSec still counts them.
+    private void LogReadFailures()
+    {
+        ReadOnlySpan<MemoryReader> readers = [_reader, _readerRender, _readerApi];
+        var now = Environment.TickCount64;
+        for (var i = 0; i < readers.Length; i++)
+        {
+            var f = readers[i].FailedReads;
+            if (f == _failSeen[i]) continue;
+            _failSeen[i] = f;
+            var st = readers[i].LastStatus;
+            if (st == MemoryReader.StatusNullAddress) continue;
+            if (_failLoggedAt.TryGetValue(st, out var t) && now - t < 60_000) continue;
+            _failLoggedAt[st] = now;
+            Console.WriteLine($"Read failures ({_perf.FailedPerSec:F0}/s total incl. null): {MemoryReader.DescribeStatus(st)}");
+        }
     }
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot)
