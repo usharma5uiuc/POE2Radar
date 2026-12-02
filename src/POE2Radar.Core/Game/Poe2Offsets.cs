@@ -135,7 +135,7 @@ public static class Poe2
         public const int Owner        = 0x008; // ComponentHeader.EntityPtr (back-pointer to entity)
         public const int Health       = 0x1B0; // ✓ VitalStruct (was 0x1A8 pre-patch)
         public const int Mana         = 0x208; // ✓ VitalStruct (was 0x1F8 pre-patch)
-        public const int EnergyShield = 0x248; // ✓ VitalStruct (was 0x230 pre-patch)
+        public const int EnergyShield = 0x264; // ✓ VitalStruct. 2026-11 'Forbidden Rites' patch: the runtime self-heal relocated it 0x248->0x264 live (was 0x230 before 2026-09-05). Re-check with Research --vitals
     }
 
     /// <summary>VitalStruct — ✓ (Max/Current confirmed). Reuse <see cref="VitalStruct"/> for reads.</summary>

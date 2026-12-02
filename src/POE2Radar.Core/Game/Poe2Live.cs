@@ -337,7 +337,7 @@ public sealed class Poe2Live
         _healthOff = health;
         if (_healthOff != Poe2.Life.Health)
             Console.WriteLine($"Poe2Live: Life Health offset appears to have drifted — auto-relocated " +
-                $"0x{Poe2.Life.Health:X}->0x{_healthOff:X} (life flask + HP bars keep working). Update " +
+                $"0x{Poe2.Life.Health:X}->0x{_healthOff:X} (monster HP bars keep working). Update " +
                 $"Poe2.Life + re-validate (Research --vitals).");
 
         // ES self-heals the same way; if it can't be confirmed we suppress the read (safe: ES% → 100).
@@ -348,12 +348,12 @@ public sealed class Poe2Live
             _esOff = es;
             if (_esOff != Poe2.Life.EnergyShield)
                 Console.WriteLine($"Poe2Live: Life EnergyShield offset appears to have drifted — auto-relocated " +
-                    $"0x{Poe2.Life.EnergyShield:X}->0x{_esOff:X} (ES flask keeps working). Update Poe2.Life + re-validate (Research --vitals).");
+                    $"0x{Poe2.Life.EnergyShield:X}->0x{_esOff:X} (ES reads keep working). Update Poe2.Life + re-validate (Research --vitals).");
         }
         else
         {
             Console.WriteLine($"Poe2Live: Life EnergyShield offset (0x{Poe2.Life.EnergyShield:X}) couldn't be confirmed — " +
-                "ES flask trigger suppressed (reads as full) until the table is updated (Research --vitals).");
+                "ES reads suppressed (shown as full) until the table is updated (Research --vitals).");
         }
 
         // Mana: best-effort relocation only. The mana flask is never gated on a confident read — if it
