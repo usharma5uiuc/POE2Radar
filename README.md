@@ -3,8 +3,8 @@
 An external, mostly read-only **map/radar overlay for Path of Exile 2**.
 
 It attaches to the PoE2 client, reads game state directly out of process memory (no injection, no
-hooks), and draws a terrain + entity overlay on top of the game's map — plus an optional auto-flask
-quality-of-life feature.
+hooks), and draws a terrain + entity overlay on top of the game's map. It is strictly read-only: it never writes
+game memory and never sends input to the game.
 
 > ⚠️ **Use at your own risk.** This reads another process's memory and can send keystrokes to the
 > game. Automating input may violate Path of Exile's Terms of Service and could put your account at
@@ -36,13 +36,10 @@ quality-of-life feature.
 - **Customizable icons & display rules** — per-rule icon shape/color/size/opacity, editable live in
   the dashboard; drop your own `*.svg` into the `icons/` folder next to the exe to add or override
   any icon.
-- **Auto-flask** (opt-in input) — presses the life/mana flask key below a Life, Energy Shield, or
-  mana threshold (selectable). Hard-gated: only when PoE2 is the foreground window, with cooldowns
-  and an **F8 kill-switch**.
 - **Web dashboard** (`http://localhost:7777`, or **F12** in-game) — a local control panel: a
   searchable list of every entity/landmark you can click to navigate to, plus settings tabs (radar
   display + icon styling, monster HP bars, atlas tracking, loot-value pricing/league, monster-mod
-  rules, auto-flask tuning). Served same-origin only; setting/navigation writes are loopback-gated.
+  rules). Served same-origin only; setting/navigation writes are loopback-gated.
   Read endpoints: `GET /state`, `/entities`, `/landmarks`, `/api/icons`.
 
 ## Download (no build required)
@@ -73,7 +70,7 @@ Reading another process generally requires running the overlay **as Administrato
 To **exit**: right-click the **POE2Radar system-tray icon → Exit**, or press **F9** (or close the
 console window).
 
-Hotkeys: **F8** toggles auto-flask; **F9** quits; **F12** opens the web dashboard; **F6** routes to
+Hotkeys: **F9** quits; **F12** opens the web dashboard; **F6** routes to
 the nearest landmark/POI and **F7** clears routes; **F10** (with the Atlas open) inspects the
 hovered tile and sets a route start/end. All other settings live in the dashboard (no calibration
 hotkeys, to avoid accidental presses).
@@ -85,7 +82,7 @@ Three projects:
 - `src/POE2Radar.Core` — memory plumbing (`OpenProcess` + `ReadProcessMemory`), the PoE2 offset
   table (`Game/Poe2Offsets.cs`), and the live read layer (`Game/Poe2Live.cs`).
 - `src/POE2Radar.Overlay` — the radar `.exe`: attaches, AOB-resolves the game roots, runs the tick
-  loop, renders the Direct2D overlay, serves the API, and (opt-in) drives auto-flask input.
+  loop, renders the Direct2D overlay, and serves the API.
 - `src/POE2Radar.Research` — dev-time offset discovery/validation tools (AOB scan, HP value-scan,
   entity/tile/UI probes, an area-change watcher). Never linked into the overlay binary.
 

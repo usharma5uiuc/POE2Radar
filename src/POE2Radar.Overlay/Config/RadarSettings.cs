@@ -64,7 +64,7 @@ public sealed class RadarSettings
     public float OffY { get; set; } = 0f;
 
     // Draw the overlay even when PoE2 isn't the foreground window (e.g. while tweaking the dashboard).
-    // Auto-flask stays foreground-gated regardless (safety). Default off (overlay hides when unfocused).
+    // Default off (overlay hides when unfocused).
     public bool AlwaysShowOverlay { get; set; } = false;
 
     // NOTE: the atlas canvas→screen projection has NO stored settings — it's derived live from the game
@@ -155,26 +155,6 @@ public sealed class RadarSettings
     // WaygateDevice waygate) into existing display_rules.json configs. Additive; set true after seeding so a
     // user who deletes the rule keeps it gone. Fresh configs get them via DisplayRules.BuildDefault.
     public bool BuiltInTileRulesSeeded { get; set; }
-
-    // ── Auto-flask master enable (the F8 in-game kill-switch persists here so a disabled state survives
-    //    a restart). Defaults ON to preserve the historical "auto-on each launch" behavior. NOTE: this is
-    //    deliberately NOT writable via the HTTP API — automation is only ever armed from the local F8 key. ──
-    public bool AutoFlaskEnabled { get; set; } = true;
-
-    // ── Auto-flask thresholds + per-flask cooldowns (milliseconds). ──
-    // What the (single) life-flask key triggers on: "Health" watches HP% only (default — unchanged
-    // behavior), "EnergyShield" watches ES% only (for CI / ES-stacking builds), "Either" fires when
-    // EITHER pool drops below its own threshold. ES is ignored when the build has no ES pool.
-    public string LifeFlaskMode { get; set; } = "Health";
-    public float LifeThresholdPct { get; set; } = 65f;
-    public float EsThresholdPct { get; set; } = 50f;
-    public float ManaThresholdPct { get; set; } = 30f;
-    public int LifeCooldownMs { get; set; } = 2500;
-    public int ManaCooldownMs { get; set; } = 2000;
-
-    // ── Flask key codes (Win32 virtual-key). Defaults: '1' = life, '2' = mana. ──
-    public int LifeKey { get; set; } = 0x31;
-    public int ManaKey { get; set; } = 0x32;
 
     // ── HTTP API. ──
     public int ApiPort { get; set; } = 7777;

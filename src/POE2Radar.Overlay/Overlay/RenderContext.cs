@@ -123,11 +123,6 @@ public sealed record RenderContext(
     float ScaleMul,
     float OffsetX,
     float OffsetY,
-    // Auto-flask status.
-    float HpPct,
-    float ManaPct,
-    float EsPct,
-    string FlaskNote,
     // Area / character HUD.
     string AreaCode,
     int CharLevel,
