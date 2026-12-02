@@ -492,8 +492,8 @@ public sealed class OverlayWindow : IDisposable
             OverlayNative.DestroyWindow(_hwnd);
             _hwnd = 0;
         }
-        // The class holds a pointer to THIS instance's WndProc delegate. Unregister it so a window created
-        // after a game-restart reattach registers its own, instead of calling into a collected delegate.
+        // The class holds a pointer to THIS instance's WndProc delegate. Unregister it so a later window
+        // registers its own, instead of calling into a collected delegate.
         OverlayNative.UnregisterClassW("POE2RadarOverlay", _hInstance);
     }
 }

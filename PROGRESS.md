@@ -13,7 +13,7 @@ All planned optimization items are done. Stopped 2026-12-02 at 92% weekly usage 
 | 2fb23fe | C3 + C7: decoded NTSTATUS in read exceptions; page-clipped retry for string reads |
 | 16c64a3 | C2: std::wstring SSO by capacity [L] |
 | 72c6980 | C5: Origin check in the shared API write guard |
-| 00abd7a | C4: game-exit detection + reattach loop; window class unregistered on dispose [L] |
+| 00abd7a | C4: game-exit detection + reattach loop; window class unregistered on dispose [L]; exit detection + reattach removed later at user request |
 | 87483af | C1: per-area caches keyed on (address, AreaHash) in Poe2Live + RadarApp |
 | b00e86c | 2.4: map-element rediscovery back-off (1.5 s), reused BFS buffers, one block read per element, actionable log after 4 failures |
 | 4e6769d | 2.3: ComponentLookUp name->index cache per lookup pointer, cleared on area change |
@@ -61,8 +61,8 @@ dead `FogBitmap`/`ExplorationTracker` code left in place.
 10. Toggle the map with Tab repeatedly in several zones: map overlay tracks (2.4).
 11. Hover items in stash and inventory: the price chip anchors on the hovered slot (2.6).
 12. Nav lines to a landmark: no cutting through wall corners; line updates instantly while moving (2.5).
-13. Close PoE2 with the overlay running: "PoE2 closed. Waiting..."; relaunch: overlay reattaches; tray
-    icon and F9 still work (C4). Read-failure lines appear at most once per cause per minute.
+13. Close PoE2 with the overlay running: read-failure lines (invalid handle) appear at most once per
+    cause per minute; F9 / tray still quit. No reattach: restart POE2Radar after relaunching the game.
 14. From another origin (`curl -H "Origin: https://example.com" -X POST localhost:7777/api/settings -d "{}"`)
     a write returns 403; the dashboard's own writes succeed (C5).
 15. Run the overlay before PoE2 starts, and once without admin: messages list the exe names / say "Run as Administrator".
