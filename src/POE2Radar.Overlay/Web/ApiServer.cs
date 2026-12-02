@@ -242,10 +242,8 @@ public sealed class ApiServer : IDisposable
                 }
                 else if (ctx.Request.HttpMethod == "POST")
                 {
-                    // CSRF / DNS-rebinding guard: only honor writes whose Host header is the loopback
-                    // name we bind to. A page on another origin that rebinds DNS to 127.0.0.1 still
-                    // sends its own hostname in Host, so this rejects drive-by writes. (Reads are
-                    // already unreadable cross-origin since we emit no Access-Control-Allow-Origin.)
+                    // CSRF + DNS-rebinding guard (Host and Origin checks; see IsLoopbackHost). Reads are
+                    // already unreadable cross-origin since we emit no Access-Control-Allow-Origin.
                     if (!IsLoopbackHost(ctx.Request))
                     {
                         Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json));
@@ -955,12 +953,19 @@ public sealed class ApiServer : IDisposable
     }
 
 
+    /// <summary>Write guard for every POST. (1) Host must be a loopback name: stops DNS rebinding, where a
+    /// page's own hostname resolves to 127.0.0.1. (2) Origin must be absent (curl/scripts) or a loopback
+    /// origin on our port: browsers send Origin on every cross-origin POST, including no-cors form/fetch
+    /// posts that never need to read the reply, so without this any website could change settings.
+    /// "Origin: null" (sandboxed iframe, file://) is rejected.</summary>
     private static bool IsLoopbackHost(HttpListenerRequest req)
     {
         var host = req.UserHostName; // includes port, e.g. "localhost:7777"
-        if (string.IsNullOrEmpty(host)) return false;
-        var name = host.Split(':')[0];
-        return name is "localhost" or "127.0.0.1" or "[::1]" or "::1";
+        if (string.IsNullOrEmpty(host) || !Uri.TryCreate("http://" + host, UriKind.Absolute, out var h) || !h.IsLoopback)
+            return false;
+        var origin = req.Headers["Origin"];
+        if (string.IsNullOrEmpty(origin)) return true;
+        return Uri.TryCreate(origin, UriKind.Absolute, out var o) && o.IsLoopback && o.Port == req.LocalEndPoint.Port;
     }
 
     private static string ReadBody(HttpListenerContext ctx)
