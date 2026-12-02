@@ -2,7 +2,10 @@ using System.Runtime.InteropServices;
 using POE2Radar.Overlay.Native;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
+using Vortice.Direct3D11;
+using Vortice.DirectComposition;
 using Vortice.DirectWrite;
+using DXGI = Vortice.DXGI;
 using Vortice.Mathematics;
 
 namespace POE2Radar.Overlay;
@@ -17,6 +20,11 @@ namespace POE2Radar.Overlay;
 /// partial transparency — pixels were either 100% opaque or exactly-magenta-keyed-out, with
 /// nothing in between, so any low-alpha draw produced "near magenta" pixels that rendered
 /// as solid pink.</para>
+///
+/// <para>2.1: the default present path is now DirectComposition: a D3D11 device, a premultiplied-alpha
+/// flip-model swap chain made for composition, and a DComp visual on a WS_EX_NOREDIRECTIONBITMAP window.
+/// The frame stays on the GPU; the DIB + UpdateLayeredWindow path (a full-frame CPU copy every frame) is
+/// kept as the fallback, used when <c>LegacyLayeredPresent</c> is set or composition setup fails.</para>
 /// </summary>
 public sealed class OverlayWindow : IDisposable
 {
@@ -51,6 +59,18 @@ public sealed class OverlayWindow : IDisposable
     private IDWriteFactory? _dwriteFactory;
     private ID2D1DCRenderTarget? _renderTarget;
 
+    // DirectComposition path (null on the legacy path).
+    private bool _composition;
+    private ID3D11Device? _d3d;
+    private DXGI.IDXGIDevice? _dxgiDevice;
+    private DXGI.IDXGISwapChain1? _swapChain;
+    private IDCompositionDevice? _dcomp;
+    private IDCompositionTarget? _dcompTarget;
+    private IDCompositionVisual? _dcompVisual;
+    private ID2D1Device? _d2dDevice;
+    private ID2D1DeviceContext? _dc;
+    private ID2D1Bitmap1? _targetBitmap;
+
     // GDI plumbing for the DIB-backed compositor.
     private nint _memDC;
     private nint _dibSection;
@@ -60,7 +80,9 @@ public sealed class OverlayWindow : IDisposable
     public int Height { get; private set; }
     public int OriginX { get; private set; }
     public int OriginY { get; private set; }
-    public bool IsValid => _hwnd != 0 && _renderTarget != null;
+    public bool IsValid => _hwnd != 0 && (_composition ? _dc != null : _renderTarget != null);
+    /// <summary>True when frames go through DirectComposition (false = legacy layered-window blit).</summary>
+    public bool UsesComposition => _composition;
 
     /// <summary>The overlay's window handle (for client-coord conversion of the cursor, etc.).</summary>
     public nint Handle => _hwnd;
@@ -69,26 +91,101 @@ public sealed class OverlayWindow : IDisposable
     /// The render target. Same shape as before (ID2D1RenderTarget) but backed by the DIB
     /// section instead of an HWND. Renderer code doesn't have to change.
     /// </summary>
-    public ID2D1RenderTarget RenderTarget => _renderTarget!;
+    public ID2D1RenderTarget RenderTarget => _composition ? _dc! : _renderTarget!;
     public IDWriteFactory DWriteFactory => _dwriteFactory!;
 
     private OverlayWindow() { }
 
-    public static OverlayWindow Create()
+    public static OverlayWindow Create(bool legacyPresent = false)
     {
         var ow = new OverlayWindow();
-        ow.Initialize();
+        ow.Initialize(legacyPresent);
         return ow;
     }
 
-    private void Initialize()
+    private void Initialize(bool legacyPresent)
     {
         _hInstance = OverlayNative.GetModuleHandleW(null);
         _wndProcDelegate = WndProc;
         RegisterWindowClass();
-        CreateOverlayHwnd();
+        _dwriteFactory = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
+        if (!legacyPresent)
+        {
+            try
+            {
+                CreateOverlayHwnd(composition: true);
+                InitializeComposition(800, 600);
+                _composition = true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"DirectComposition unavailable ({ex.Message}); using the layered-window renderer.");
+                DisposeComposition();
+                if (_hwnd != 0) { OverlayNative.DestroyWindow(_hwnd); _hwnd = 0; }
+            }
+        }
+        if (!_composition)
+        {
+            CreateOverlayHwnd(composition: false);
+            InitializeDirect2D();
+        }
+        Console.WriteLine(_composition ? "Renderer: DirectComposition" : "Renderer: layered window (UpdateLayeredWindow)");
         AddTrayIcon();
-        InitializeDirect2D();
+    }
+
+    private void InitializeComposition(int width, int height)
+    {
+        D3D11.D3D11CreateDevice(null, Vortice.Direct3D.DriverType.Hardware, DeviceCreationFlags.BgraSupport,
+            null!, out _d3d).CheckError();
+        _dxgiDevice = _d3d!.QueryInterface<DXGI.IDXGIDevice>();
+
+        var d2dFactory = D2D1.D2D1CreateFactory<ID2D1Factory1>(Vortice.Direct2D1.FactoryType.SingleThreaded);
+        _d2dFactory = d2dFactory;
+        _d2dDevice = d2dFactory.CreateDevice(_dxgiDevice);
+        _dc = _d2dDevice.CreateDeviceContext(DeviceContextOptions.None);
+        _dc.Dpi = new Vortice.Mathematics.Size(96, 96);
+
+        using var adapter = _dxgiDevice.GetAdapter();
+        using var dxgiFactory = adapter.GetParent<DXGI.IDXGIFactory2>();
+        var desc = new DXGI.SwapChainDescription1(
+            (uint)width, (uint)height, DXGI.Format.B8G8R8A8_UNorm, false, DXGI.Usage.RenderTargetOutput, 2,
+            DXGI.Scaling.Stretch, DXGI.SwapEffect.FlipSequential, DXGI.AlphaMode.Premultiplied, DXGI.SwapChainFlags.None);
+        _swapChain = dxgiFactory.CreateSwapChainForComposition(_d3d, desc, null);
+        BindSwapChainTarget();
+
+        _dcomp = DComp.DCompositionCreateDevice<IDCompositionDevice>(_dxgiDevice);
+        _dcomp.CreateTargetForHwnd(_hwnd, true, out _dcompTarget).CheckError();
+        _dcomp.CreateVisual(out _dcompVisual).CheckError();
+        _dcompVisual!.SetContent(_swapChain);
+        _dcompTarget!.SetRoot(_dcompVisual);
+        _dcomp.Commit();
+
+        Width = width; Height = height;
+    }
+
+    // Flip model with D3D11: buffer 0 is always the current back buffer, so one target bitmap serves every frame.
+    private void BindSwapChainTarget()
+    {
+        using var surface = _swapChain!.GetBuffer<DXGI.IDXGISurface>(0);
+        _targetBitmap = _dc!.CreateBitmapFromDxgiSurface(surface, new BitmapProperties1(
+            new PixelFormat(DXGI.Format.B8G8R8A8_UNorm, AlphaMode.Premultiplied), 96, 96,
+            BitmapOptions.Target | BitmapOptions.CannotDraw));
+        _dc.Target = _targetBitmap;
+    }
+
+    private void DisposeComposition()
+    {
+        if (_dc != null) _dc.Target = null;
+        _targetBitmap?.Dispose(); _targetBitmap = null;
+        _dcompVisual?.Dispose(); _dcompVisual = null;
+        _dcompTarget?.Dispose(); _dcompTarget = null;
+        _dcomp?.Dispose(); _dcomp = null;
+        _swapChain?.Dispose(); _swapChain = null;
+        _dc?.Dispose(); _dc = null;
+        _d2dDevice?.Dispose(); _d2dDevice = null;
+        _d2dFactory?.Dispose(); _d2dFactory = null;
+        _dxgiDevice?.Dispose(); _dxgiDevice = null;
+        _d3d?.Dispose(); _d3d = null;
     }
 
     /// <summary>Add a system-tray icon so users have an obvious way to quit (right-click → Exit).</summary>
@@ -151,13 +248,17 @@ public sealed class OverlayWindow : IDisposable
         }
     }
 
-    private void CreateOverlayHwnd()
+    private void CreateOverlayHwnd(bool composition)
     {
+        // WS_EX_LAYERED stays on the composition path too: with WS_EX_TRANSPARENT it is what makes the window
+        // click-through for other processes. There it is set to a constant opaque alpha; content alpha comes
+        // from the premultiplied swap chain.
         var exStyle = OverlayNative.WS_EX_TOPMOST
                     | OverlayNative.WS_EX_TRANSPARENT
                     | OverlayNative.WS_EX_LAYERED
                     | OverlayNative.WS_EX_NOACTIVATE
-                    | OverlayNative.WS_EX_TOOLWINDOW;
+                    | OverlayNative.WS_EX_TOOLWINDOW
+                    | (composition ? WsExNoRedirectionBitmap : 0);
 
         _hwnd = OverlayNative.CreateWindowExW(
             exStyle,
@@ -170,14 +271,20 @@ public sealed class OverlayWindow : IDisposable
         if (_hwnd == 0)
             throw new InvalidOperationException("CreateWindowExW failed");
 
-        // No SetLayeredWindowAttributes — we compose via UpdateLayeredWindow each frame.
+        // Legacy: no SetLayeredWindowAttributes, it composes via UpdateLayeredWindow each frame.
+        if (composition) SetLayeredWindowAttributes(_hwnd, 0, 255, LwaAlpha);
         OverlayNative.ShowWindow(_hwnd, OverlayNative.SW_SHOW);
     }
+
+    private const uint WsExNoRedirectionBitmap = 0x00200000;
+    private const uint LwaAlpha = 0x2;
+    private const uint SwpNoZOrder = 0x0004, SwpNoActivate = 0x0010;
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
 
     private void InitializeDirect2D()
     {
         _d2dFactory    = D2D1.D2D1CreateFactory<ID2D1Factory>(Vortice.Direct2D1.FactoryType.SingleThreaded);
-        _dwriteFactory = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
 
         // ID2D1DCRenderTarget renders into whatever DC we BindDC to each frame.
         var rtProps = new RenderTargetProperties(
@@ -248,6 +355,12 @@ public sealed class OverlayWindow : IDisposable
     /// </summary>
     public void Present()
     {
+        if (_composition)
+        {
+            // Our own pacer times frames, so no vsync wait here (sync interval 0).
+            _swapChain?.Present(0, DXGI.PresentFlags.None);
+            return;
+        }
         if (_hwnd == 0 || _memDC == 0) return;
 
         OverlayNative.GdiFlush();
@@ -287,13 +400,27 @@ public sealed class OverlayWindow : IDisposable
 
         if (rect.Left != OriginX || rect.Top != OriginY || w != Width || h != Height)
         {
-            if (w != Width || h != Height) AllocateBackingBitmap(w, h);
+            if (w != Width || h != Height)
+            {
+                if (_composition) ResizeSwapChain(w, h); else AllocateBackingBitmap(w, h);
+            }
             OriginX = rect.Left;
             OriginY = rect.Top;
-            // Position is communicated to the OS via UpdateLayeredWindow's pptDst.
+            // Legacy: position goes to the OS via UpdateLayeredWindow's pptDst. Composition: move the window.
+            if (_composition)
+                SetWindowPos(_hwnd, 0, OriginX, OriginY, w, h, SwpNoZOrder | SwpNoActivate);
         }
 
         return true;
+    }
+
+    private void ResizeSwapChain(int width, int height)
+    {
+        _dc!.Target = null;
+        _targetBitmap?.Dispose(); _targetBitmap = null;
+        _swapChain!.ResizeBuffers(0, (uint)width, (uint)height, DXGI.Format.Unknown, DXGI.SwapChainFlags.None).CheckError();
+        BindSwapChainTarget();
+        Width = width; Height = height;
     }
 
     /// <summary>
@@ -355,6 +482,7 @@ public sealed class OverlayWindow : IDisposable
     public void Dispose()
     {
         RemoveTrayIcon();
+        DisposeComposition();
         _renderTarget?.Dispose();
         _dwriteFactory?.Dispose();
         _d2dFactory?.Dispose();

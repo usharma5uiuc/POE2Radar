@@ -67,8 +67,10 @@ polled with `GetAsyncKeyState` and only drive the overlay/dashboard.
     guard). `/state` exposes `worldMs`/`renderMs`/`fps` and `perf` (reads/s, KB/s, failed reads/s, CPU%).
     The world tick's `_live.PlayerVitals` call is load-bearing: it runs `EnsureVitalOffsets`, which
     self-heals the Health offset used for monster HP bars. Keep it.
-- `Overlay/OverlayWindow.cs` — per-pixel-alpha layered window (`UpdateLayeredWindow`), tracks the
-  game window. `Overlay/OverlayRenderer.cs` — Direct2D: terrain bitmap + entity dots + landmark
+- `Overlay/OverlayWindow.cs` — click-through topmost window that tracks the game window. Presents via
+  DirectComposition (D3D11 + premultiplied composition swap chain on a `WS_EX_NOREDIRECTIONBITMAP` window,
+  frame stays on the GPU); falls back to the old per-pixel-alpha `UpdateLayeredWindow` blit when setup
+  fails or `LegacyLayeredPresent` is true in the settings JSON. `Overlay/OverlayRenderer.cs` — Direct2D: terrain bitmap + entity dots + landmark
   markers + world-space HP bars + player blip + HUD. Drawn only when PoE2 is focused. Icon
   shape/color/opacity/size per item, metadata-matched "mechanic" overrides, and HP-bar geometry are
   config-driven via `RadarSettings.Styles` / `.HpBars` (defaults mirror the old hardcoded look) and

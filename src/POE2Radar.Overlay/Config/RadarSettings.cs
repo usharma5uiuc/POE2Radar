@@ -67,6 +67,10 @@ public sealed class RadarSettings
     // Default off (overlay hides when unfocused).
     public bool AlwaysShowOverlay { get; set; } = false;
 
+    // Renderer fallback: true = the old layered-window present (full-frame CPU copy each frame) instead of
+    // DirectComposition. For GPUs/drivers where composition misbehaves. Read at startup (restart to apply).
+    public bool LegacyLayeredPresent { get; set; } = false;
+
     // NOTE: the atlas canvas→screen projection has NO stored settings — it's derived live from the game
     // window height (UIscale = winH/1600 × live zoom) in RadarApp.AtlasProjection, so it's resolution-
     // correct everywhere with no calibration. (The old F10/F11 homography calibration + its AtlasScale/

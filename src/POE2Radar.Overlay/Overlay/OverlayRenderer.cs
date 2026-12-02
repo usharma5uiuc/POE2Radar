@@ -88,9 +88,18 @@ public sealed class OverlayRenderer : IDisposable
         _ready = true;
     }
 
+    private bool _lastEmpty;
+    private (int w, int h) _lastSize;
+
     public void Render(RenderContext ctx)
     {
         if (!_window.IsValid) return;
+        // Nothing to draw (unfocused / not in game) and the last frame was already the cleared one, at the same
+        // size: skip BeginDraw..Present entirely. A resize always redraws (fresh buffers have no defined content).
+        var empty = !(ctx.Active && ctx.InGame);
+        var size = (_window.Width, _window.Height);
+        if (empty && _lastEmpty && size == _lastSize) return;
+        _lastEmpty = empty; _lastSize = size;
         EnsureResources();
         var rt = _window.RenderTarget;
         rt.BeginDraw();

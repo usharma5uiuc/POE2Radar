@@ -335,7 +335,7 @@ public sealed class RadarApp : IDisposable
         _atlas = new Poe2Atlas(reader);
         _runeforge = new Poe2Runeforge(reader);   // world-thread reader stack
         _exchange = new Poe2CurrencyExchange(reader); // world-thread reader stack (same as _runeforge)
-        _window = OverlayWindow.Create();
+        _window = OverlayWindow.Create(_settings.LegacyLayeredPresent);
         _renderer = new OverlayRenderer(_window);
         // Clicking a legend row toggles that landmark in the path selection. Purely local UI — the
         // click lands on our own overlay window (never forwarded to the game). See UpdateClickThrough.
