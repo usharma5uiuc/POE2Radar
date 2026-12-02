@@ -18,6 +18,16 @@ internal static class Bootstrap
             return 0;
         }
 
+        // PE header: e_lfanew at +0x3C, TimeDateStamp at NT header +8. Changes on every game patch.
+        reader.TryReadStruct<int>(process.MainModuleBase + 0x3C, out var lfanew);
+        reader.TryReadStruct<uint>(process.MainModuleBase + lfanew + 8, out var stamp);
+        var build = $"{process.MainModuleSize:X}-{stamp:X8}";
+        var buildFile = Path.Combine(Path.GetDirectoryName(POE2Radar.Overlay.Config.RadarSettings.FilePath)!, "last_game_build.txt");
+        var lastBuild = File.Exists(buildFile) ? File.ReadAllText(buildFile).Trim() : null;
+        if (lastBuild is not null && lastBuild != build)
+            Console.WriteLine($"Game patched since the last successful run (build {lastBuild} -> {build}). If anything " +
+                "reads wrong, run POE2Radar.Research --verify-fields.");
+
         Console.WriteLine("Scanning for GameState via 'Game States' AOB pattern...");
         Poe2Live? firstHit = null;
         foreach (var pattern in AobPatterns.GameStateRefs)
@@ -29,6 +39,8 @@ internal static class Bootstrap
                 if (live.TryResolve(out _, out _, out var localPlayer))
                 {
                     Console.WriteLine($"  GameState slot: 0x{slot:X16}  (LocalPlayer 0x{localPlayer:X16})");
+                    if (lastBuild != build)
+                        try { File.WriteAllText(buildFile, build); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                     return slot;
                 }
             }
@@ -36,9 +48,6 @@ internal static class Bootstrap
 
         if (firstHit is null)
         {
-            // PE header: e_lfanew at +0x3C, TimeDateStamp at NT header +8. Changes on every game patch.
-            reader.TryReadStruct<int>(process.MainModuleBase + 0x3C, out var lfanew);
-            reader.TryReadStruct<uint>(process.MainModuleBase + lfanew + 8, out var stamp);
             Console.Error.WriteLine($"No GameState AOB match ({AobPatterns.GameStateRefs.Length} pattern(s); module " +
                 $"{Path.GetFileName(process.ModulePath)} size 0x{process.MainModuleSize:X}, PE timestamp 0x{stamp:X8}).");
             Console.Error.WriteLine("Game likely patched: run POE2Radar.Research --recover, then --verify-fields, then --map-watch.");
