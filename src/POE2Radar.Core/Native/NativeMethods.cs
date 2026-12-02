@@ -9,6 +9,11 @@ internal static partial class NativeMethods
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
     public const uint LIST_MODULES_ALL = 0x03;
+    public const uint STILL_ACTIVE = 259;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetExitCodeProcess(nint hProcess, out uint lpExitCode);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial nint OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);

@@ -90,6 +90,10 @@ internal static partial class OverlayNative
     [LibraryImport("user32.dll", EntryPoint = "RegisterClassExW")]
     public static unsafe partial ushort RegisterClassExW(WNDCLASSEXW* lpwcx);
 
+    [LibraryImport("user32.dll", EntryPoint = "UnregisterClassW", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnregisterClassW(string lpClassName, nint hInstance);
+
     [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint CreateWindowExW(
         uint dwExStyle, string lpClassName, string lpWindowName,
