@@ -1,53 +1,59 @@
 namespace POE2Radar.Core.Pathfinding;
 
 /// <summary>
-/// Records which walkable grid tiles the player has visited, so the renderer can dim/fog
-/// the unexplored portions of the map. Pure visual bookkeeping — reads nothing, writes nothing
-/// to the game.
-/// <para>
-/// Each <see cref="Update"/> stamps a filled disc of radius <see cref="RevealRadius"/> grid cells
-/// around the player into a set of packed (x,y) keys. The set is reset whenever the area instance
-/// address changes (zone transition). It grows unbounded within a single area, which is acceptable:
-/// a packed key is 8 bytes and the set is dropped wholesale on the next area change.
-/// </para>
+/// Records which grid cells the player has been near, so the renderer can dim the unexplored part of
+/// the map. Pure visual bookkeeping: reads nothing, writes nothing to the game.
+/// <para>One byte per terrain cell. Each <see cref="Update"/> stamps a disc of <see cref="RevealRadius"/>
+/// cells around the player. The grid resets when the area hash or terrain size changes, so returning to
+/// the same instance (town portal back in) keeps what was explored.</para>
 /// </summary>
 public sealed class ExplorationTracker
 {
-    /// <summary>Visited tiles, keyed by <see cref="Key"/>. Replaced (not cleared) on area change.</summary>
-    private HashSet<long> _visited = new();
+    private byte[] _seen = [];
+    private int _w, _h, _lastCx = int.MinValue, _lastCy;
+    private uint _area;
 
-    /// <summary>AreaInstance address the current set belongs to; a change signals a new zone.</summary>
-    private nint _areaKey;
-
-    /// <summary>Radius, in grid cells, of the disc revealed around the player each update.
-    /// Settable at runtime (driven by the user's fog-radius setting); larger = more revealed per step.</summary>
+    /// <summary>Radius, in grid cells, of the disc revealed around the player each update.</summary>
     public int RevealRadius { get; set; } = 36;
 
-    /// <summary>True if the tile at (<paramref name="x"/>, <paramref name="y"/>) has been visited.</summary>
-    public bool IsExplored(int x, int y) => _visited.Contains(Key(x, y));
+    /// <summary>Bumped whenever the grid changes (new cells revealed or a reset); cheap rebuild key.</summary>
+    public int Version { get; private set; }
 
-    /// <summary>Number of distinct tiles revealed so far in the current area.</summary>
-    public int ExploredCount => _visited.Count;
+    public int Width => _w;
+    public int Height => _h;
 
-    /// <summary>
-    /// Stamps a <see cref="RevealRadius"/> disc around the player's grid position. Resets the
-    /// visited set first if <paramref name="areaInstance"/> differs from the last call (new area).
-    /// </summary>
-    /// <param name="playerGridX">Player X in grid cells (truncated to int).</param>
-    /// <param name="playerGridY">Player Y in grid cells (truncated to int).</param>
-    /// <param name="areaInstance">Current AreaInstance address; identifies the active zone.</param>
-    public void Update(float playerGridX, float playerGridY, nint areaInstance)
+    /// <summary>Per-cell flags, row-major, nonzero = explored. Length Width*Height.</summary>
+    public ReadOnlySpan<byte> Seen => _seen;
+
+    public bool IsExplored(int x, int y) => (uint)x < (uint)_w && (uint)y < (uint)_h && _seen[y * _w + x] != 0;
+
+    public void Update(float playerGridX, float playerGridY, uint areaHash, int width, int height)
     {
-        if (areaInstance != _areaKey) { _visited = new(); _areaKey = areaInstance; }
+        if (width <= 0 || height <= 0) return;
+        if (areaHash != _area || width != _w || height != _h)
+        {
+            _seen = new byte[width * height];
+            _w = width; _h = height; _area = areaHash; _lastCx = int.MinValue;
+            Version++;
+        }
 
-        var cx = (int)playerGridX;
-        var cy = (int)playerGridY;
-        for (var dy = -RevealRadius; dy <= RevealRadius; dy++)
-            for (var dx = -RevealRadius; dx <= RevealRadius; dx++)
-                if (dx * dx + dy * dy <= RevealRadius * RevealRadius)
-                    _visited.Add(Key(cx + dx, cy + dy));
+        int cx = (int)playerGridX, cy = (int)playerGridY;
+        if (cx == _lastCx && cy == _lastCy) return;
+        _lastCx = cx; _lastCy = cy;
+
+        var r = RevealRadius;
+        var added = false;
+        for (var y = Math.Max(0, cy - r); y <= Math.Min(_h - 1, cy + r); y++)
+        {
+            var dy = y - cy;
+            for (var x = Math.Max(0, cx - r); x <= Math.Min(_w - 1, cx + r); x++)
+            {
+                var dx = x - cx;
+                if (dx * dx + dy * dy > r * r) continue;
+                ref var c = ref _seen[y * _w + x];
+                if (c == 0) { c = 1; added = true; }
+            }
+        }
+        if (added) Version++;
     }
-
-    /// <summary>Packs a tile coordinate into a single 64-bit key (y in the high word, x in the low).</summary>
-    private static long Key(int x, int y) => ((long)y << 32) | (uint)x;
 }

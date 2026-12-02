@@ -136,6 +136,7 @@ public sealed record RenderContext(
     // Radar display toggles.
     bool ShowMonsters,
     bool ShowTerrain,
+    bool ShowExplored,
     bool ShowPlayerBlip,
     // Monster HP-bar (nameplate) toggles by rarity.
     bool HpBarNormal,

@@ -57,6 +57,8 @@ public sealed class OverlayRenderer : IDisposable
 
     private readonly OverlayWindow _window;
     private TerrainBitmap? _terrain;
+    private FogBitmap? _fog;
+    private readonly POE2Radar.Core.Pathfinding.ExplorationTracker _explored = new();
     private AtlasIconCache? _atlasIcons;   // #5: decoded atlas content-icon bitmaps (lazy per render target)
 
     // Per-icon-name geometry, built lazily from the SVG IconLibrary and cached for the renderer's
@@ -121,6 +123,8 @@ public sealed class OverlayRenderer : IDisposable
             {
                 DrawNameplates(rt, ctx);                   // world-space HP bars over hostile mobs
                 DrawItemLabels(rt, ctx);                   // priced unique drops over their loot icons
+                if (ctx.ShowExplored && ctx.Terrain is { } et)   // track even with the map closed
+                    _explored.Update(ctx.PlayerGrid.X, ctx.PlayerGrid.Y, ctx.AreaHash, et.Width, et.Height);
                 if (ctx.Map.IsVisible)
                     DrawMap(rt, ctx);                      // terrain + dots + on-map path polylines
                 else
@@ -1025,6 +1029,13 @@ public sealed class OverlayRenderer : IDisposable
                 var prev = rt.Transform;
                 rt.Transform = new Matrix3x2(ex.X, ex.Y, ey.X, ey.Y, p00.X, p00.Y);
                 rt.DrawBitmap(bmp, 1f, BitmapInterpolationMode.Linear, new Rect(0, 0, t.Width, t.Height));
+                if (ctx.ShowExplored)
+                {
+                    _fog ??= new FogBitmap(rt);
+                    _fog.EnsureBuilt(t.Walkable, _explored);
+                    if (_fog.Bitmap is { } fog && _explored.Width == t.Width && _explored.Height == t.Height)
+                        rt.DrawBitmap(fog, 1f, BitmapInterpolationMode.NearestNeighbor, new Rect(0, 0, t.Width, t.Height));
+                }
                 rt.Transform = prev;
             }
         }
@@ -1233,6 +1244,7 @@ public sealed class OverlayRenderer : IDisposable
         _geoCache.Clear();
         _tf?.Dispose();
         _terrain?.Dispose();
+        _fog?.Dispose();
         _atlasIcons?.Dispose();
     }
 }

@@ -1287,6 +1287,7 @@ public sealed class RadarApp : IDisposable
             UseCuratedLandmarks: _settings.UseCuratedLandmarks,
             ShowMonsters: _settings.ShowMonsters,
             ShowTerrain: _settings.ShowTerrain,
+            ShowExplored: _settings.ShowExplored,
             ShowPlayerBlip: _settings.ShowPlayerBlip,
             HpBarNormal: _settings.HpBarNormal,
             HpBarMagic: _settings.HpBarMagic,

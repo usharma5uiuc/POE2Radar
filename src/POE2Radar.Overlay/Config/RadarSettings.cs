@@ -27,6 +27,8 @@ public sealed class RadarSettings
     // ── Radar display toggles. ──
     public bool ShowMonsters { get; set; } = true;
     public bool ShowTerrain { get; set; } = true;
+    // Dim walkable ground the player hasn't been near yet (map open). Off by default.
+    public bool ShowExplored { get; set; } = false;
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.
     public bool ShowPlayerBlip { get; set; } = true;
 
