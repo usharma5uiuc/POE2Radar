@@ -202,6 +202,8 @@ public sealed class RadarApp : IDisposable
     private NumVec2 _worldPlayer;          // the world tick's current player grid (for off-thread replans)
     private volatile float _worldMs, _renderMs;  // last world-pass / render-frame durations (ms) — /state timers
     private volatile float _fps;                  // measured render FPS (effective, over a rolling window) — /state
+    private volatile bool _idle;                  // PoE2 unfocused + AlwaysShowOverlay off → both loops run at IdleHz
+    private const int IdleHz = 5;
     private volatile PerfSample _perf = PerfSample.Zero; // read-call / bytes / CPU rates over the fps window — /state
     private long _perfReads, _perfBytes, _perfFails;     // reader totals at the last sample (render thread only)
     private TimeSpan _perfCpu;                           // process CPU time at the last sample
@@ -622,7 +624,10 @@ public sealed class RadarApp : IDisposable
         // fast per-frame reads + draw, so a slow world pass (big pack, zone load) never hitches frames.
         _worldThread = new Thread(WorldLoop) { IsBackground = true, Name = "POE2Radar.World" };
         _worldThread.Start();
-        timeBeginPeriod(1);   // 1 ms timer resolution → the frame pacer below can actually hit FpsCap
+        // 2.2: pace with a high-resolution waitable timer (Win10 1803+): sub-ms accurate, no spin-wait. Older
+        // Windows falls back to timeBeginPeriod(1) + Sleep + a short spin.
+        var frameTimer = CreateWaitableTimerExW(0, null, CreateWaitableTimerHighResolution, TimerAllAccess);
+        if (frameTimer == 0) timeBeginPeriod(1);
         try
         {
             var frameSw = System.Diagnostics.Stopwatch.StartNew();
@@ -650,8 +655,12 @@ public sealed class RadarApp : IDisposable
                 // sleep on top of it — otherwise effective fps = 1000/(budget+renderMs), always below the cap.
                 // FpsCap <= 0 means "auto-match the monitor the game is on" (re-detected ~1/s; logged on change).
                 // Read live so dashboard edits apply immediately.
+                // Idle mode: PoE2 not focused (and "always show" off) → nothing is drawn, so drop both loops to
+                // IdleHz instead of running every per-frame read at full rate.
+                _idle = !_settings.AlwaysShowOverlay && (_gameHwnd == 0 || GetForegroundWindow() != _gameHwnd);
                 int hz;
-                if (_settings.FpsCap > 0) hz = Math.Clamp(_settings.FpsCap, 15, 360);
+                if (_idle) hz = IdleHz;
+                else if (_settings.FpsCap > 0) hz = Math.Clamp(_settings.FpsCap, 15, 360);
                 else
                 {
                     var nowHz = DateTime.UtcNow;
@@ -673,13 +682,20 @@ public sealed class RadarApp : IDisposable
                 }
                 var budgetMs = 1000.0 / hz;
                 var remaining = budgetMs - frameSw.Elapsed.TotalMilliseconds;
-                // Coarse-sleep most of the remainder (1 ms accurate now), then spin the last ~1.5 ms for a
-                // tight, low-jitter frame interval — what high-refresh tracking needs.
-                if (remaining > 2.0) Thread.Sleep((int)(remaining - 1.5));
-                while (frameSw.Elapsed.TotalMilliseconds < budgetMs) Thread.SpinWait(64);
+                long due = -(long)(remaining * 10_000);   // relative due time, 100 ns units
+                if (remaining > 0 && frameTimer != 0 && SetWaitableTimer(frameTimer, ref due, 0, 0, 0, false))
+                    WaitForSingleObject(frameTimer, 0xFFFFFFFF);
+                else if (remaining > 0)
+                {
+                    if (remaining > 2.0) Thread.Sleep((int)(remaining - 1.5));
+                    while (frameSw.Elapsed.TotalMilliseconds < budgetMs) Thread.SpinWait(64);
+                }
             }
         }
-        finally { timeEndPeriod(1); }
+        finally
+        {
+            if (frameTimer != 0) CloseHandle(frameTimer); else timeEndPeriod(1);
+        }
     }
 
     /// <summary>The background world loop (~<see cref="WorldHz"/> Hz, adaptive): resolve the chain on its
@@ -689,9 +705,9 @@ public sealed class RadarApp : IDisposable
     private void WorldLoop()
     {
         var sw = new System.Diagnostics.Stopwatch();
-        var budgetMs = 1000 / WorldHz;
         while (!_shutdown)
         {
+            var budgetMs = _idle ? 1000 / IdleHz : 1000 / WorldHz;   // idle: see Run
             sw.Restart();
             try
             {
@@ -2729,6 +2745,13 @@ public sealed class RadarApp : IDisposable
     // Raise the system timer resolution to 1 ms so the render-loop frame pacer (Thread.Sleep) is accurate.
     // Without this, Windows' default ~15.6 ms timer granularity caps ANY Thread.Sleep-paced loop at ~64 fps —
     // which made the overlay judder on high-refresh monitors regardless of FpsCap.
+    private const uint CreateWaitableTimerHighResolution = 0x2, TimerAllAccess = 0x1F0003;
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint CreateWaitableTimerExW(nint attributes, string? name, uint flags, uint access);
+    [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWaitableTimer(nint timer, ref long dueTime, int period, nint completion, nint arg, [MarshalAs(UnmanagedType.Bool)] bool resume);
+    [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(nint handle, uint ms);
+    [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CloseHandle(nint handle);
     [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint uPeriod);
     [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint uPeriod);
 
