@@ -158,6 +158,7 @@ public sealed class ApiServer : IDisposable
                     landmarkCount = s.Landmarks.Count,
                     counts,
                     worldMs = s.WorldMs, renderMs = s.RenderMs, fps = s.Fps,
+                    perf = s.Perf is { } pf ? new { readsPerSec = pf.ReadsPerSec, kbPerSec = pf.KBytesPerSec, failedPerSec = pf.FailedPerSec, cpuPct = pf.CpuPct } : null,
                     // Runeshape monoliths in the area (slot count + anchor + priced reward set) for the
                     // dashboard's Monolith Rewards card. Rewards are pre-sorted by value, server-side.
                     monoliths = (s.Monoliths ?? Array.Empty<MonolithMarker>()).Select(m => new
@@ -1026,6 +1027,12 @@ public sealed class ApiServer : IDisposable
     }
 }
 
+/// <summary>Process-wide read and CPU rates, sampled on the render loop's fps window.</summary>
+public sealed record PerfSample(float ReadsPerSec, float KBytesPerSec, float FailedPerSec, float CpuPct)
+{
+    public static readonly PerfSample Zero = new(0, 0, 0, 0);
+}
+
 /// <summary>Immutable snapshot published by the tick loop for the API to serve.</summary>
 public sealed record RadarState(
     bool InGame,
@@ -1059,7 +1066,9 @@ public sealed record RadarState(
     IReadOnlyList<ExchangeRow>? ExchangeOffered = null,
     IReadOnlyList<ExchangeRow>? ExchangeWanted = null,
     int ExchangeHaveQty = 0,
-    string ExchangeFillNote = "")
+    string ExchangeFillNote = "",
+    // Read-call / bytes / failed-read rates (all reader stacks) + process CPU% — optimization baseline.
+    PerfSample? Perf = null)
 {
     public static readonly RadarState Empty =
         new(false, 0, 0, false, 0, System.Numerics.Vector2.Zero,

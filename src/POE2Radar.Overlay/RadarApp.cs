@@ -202,6 +202,9 @@ public sealed class RadarApp : IDisposable
     private NumVec2 _worldPlayer;          // the world tick's current player grid (for off-thread replans)
     private volatile float _worldMs, _renderMs;  // last world-pass / render-frame durations (ms) — /state timers
     private volatile float _fps;                  // measured render FPS (effective, over a rolling window) — /state
+    private volatile PerfSample _perf = PerfSample.Zero; // read-call / bytes / CPU rates over the fps window — /state
+    private long _perfReads, _perfBytes, _perfFails;     // reader totals at the last sample (render thread only)
+    private TimeSpan _perfCpu;                           // process CPU time at the last sample
     private int _autoHz = 144;                     // detected refresh of the monitor the game is on (FpsCap=0 → auto; 144 = pre-detection fallback)
     private bool _autoHzLogged;                     // log the first successful detection (proves it read the monitor, not the fallback)
     private DateTime _nextHzCheckUtc = DateTime.MinValue;
@@ -273,6 +276,23 @@ public sealed class RadarApp : IDisposable
     private bool _navMenuExpanded;                                       // dropdown open? (default collapsed)
 
     public void RequestShutdown() => _shutdown = true;
+
+    /// <summary>Rates since the previous sample, summed over all three reader stacks (world / render / API),
+    /// plus process CPU% normalised to all cores. Baseline numbers for the optimization pass.</summary>
+    private void SamplePerf(double seconds)
+    {
+        long reads = _reader.ReadCount + _readerRender.ReadCount + _readerApi.ReadCount;
+        long bytes = _reader.BytesRead + _readerRender.BytesRead + _readerApi.BytesRead;
+        long fails = _reader.FailedReads + _readerRender.FailedReads + _readerApi.FailedReads;
+        var cpu = Environment.CpuUsage.TotalTime;
+        if (seconds > 0 && _perfCpu != TimeSpan.Zero)
+            _perf = new PerfSample(
+                (float)((reads - _perfReads) / seconds),
+                (float)((bytes - _perfBytes) / 1024.0 / seconds),
+                (float)((fails - _perfFails) / seconds),
+                (float)((cpu - _perfCpu).TotalSeconds / seconds / Environment.ProcessorCount * 100.0));
+        _perfReads = reads; _perfBytes = bytes; _perfFails = fails; _perfCpu = cpu;
+    }
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot)
     {
@@ -623,6 +643,7 @@ public sealed class RadarApp : IDisposable
                 if (++fpsFrames >= 1 && fpsSw.ElapsedMilliseconds >= 500)
                 {
                     _fps = (float)(fpsFrames * 1000.0 / fpsSw.Elapsed.TotalMilliseconds);
+                    SamplePerf(fpsSw.Elapsed.TotalSeconds);
                     fpsFrames = 0; fpsSw.Restart();
                 }
                 // Pace to the configured cap against ELAPSED time (incl. the Tick render cost), not a fixed
@@ -1200,7 +1221,7 @@ public sealed class RadarApp : IDisposable
         _state = new RadarState(inGame, snap.AreaHash, snap.AreaLevel, map.IsVisible, map.Zoom, player,
             snap.Entities, snap.Landmarks, _hpPct, _manaPct, _esPct, _autoFlask, _flaskNote,
             snap.AreaCode, _charName, snap.CharLevel, _worldMs, _renderMs, mr.Markers, _fps,
-            ex.Open, ex.Summary, ex.Offered, ex.Wanted, ex.HaveQty, ex.FillNote);
+            ex.Open, ex.Summary, ex.Offered, ex.Wanted, ex.HaveQty, ex.FillNote, _perf);
 
         var realActive = _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd;
         // "Always show" draws the overlay even when PoE2 isn't focused (for dashboard calibration).
