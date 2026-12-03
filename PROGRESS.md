@@ -44,6 +44,8 @@ upstream v0.18.0 in the same map.
 ## Next
 1. User runs the in-game checklist below and reports failures.
 2. Possible follow-up: device-lost recovery for the DComp path (neither renderer has it; add only if seen).
+3. Offset recovery from the overlay (health check, override file, recover button, OR error codes):
+   see `OFFSET_RECOVERY_PLAN.md`. Planned, not started; pick up after the usage reset.
 Deferred by user: 5.2-5.5, offset health check / patch detection / `--recover-all`, entity-cache sweep,
 dead `FogBitmap`/`ExplorationTracker` code left in place.
 
