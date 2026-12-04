@@ -34,9 +34,10 @@ public readonly record struct PriceResult(string Name, double Exalted, int Quant
 /// anchors — Divine=1, Exalted≈0.0066, and the dirt-cheap unique floor ≈0.0017 div), and
 /// <c>core.rates.exalted</c> is Exalted-per-Divine, so <c>ex = primaryValue × rates.exalted</c> uniformly.</para>
 ///
-/// <para>poe.ninja has no clean league-list endpoint, so the current league NAME is still discovered via
-/// poe2scout's lightweight <c>/Leagues</c> (its <c>Value</c> strings match what poe.ninja expects, e.g.
-/// "Runes of Aldur"); the divine/chaos RATES come from poe.ninja itself so prices stay self-consistent.</para>
+/// <para>League names come from poe.ninja's own <c>/poe2/api/data/index-state</c> (<c>economyLeagues</c>,
+/// newest challenge league first). poe2scout's <c>/Leagues</c> was used before; by 2026-12 it serves an HTML
+/// page instead of JSON. A new league is picked up from game memory (<see cref="SetDetectedLeague"/>), and
+/// unknown categories just return no rows, so a league with nothing indexed yet backs off instead of spinning.</para>
 ///
 /// <para>This is the recyclable data source: ground-loot valuation, runeforge rewards, expedition choices,
 /// ritual/vendor overlays all consume <see cref="TryByArt"/> / <see cref="TryByName"/>.</para>
@@ -48,7 +49,7 @@ public sealed class PriceBook
     // share this endpoint's shape rather than the exchange one.
     private static readonly string[] UniqueTypes =
         { "UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueJewels",
-          "UniqueTablets", "PrecursorTablets" };
+          "UniqueTablets", "PrecursorTablets", "UniqueCharms" };
 
     // poe.ninja "exchange" currency-like types. Superset of the old poe2scout set — includes
     // SoulCores (poe2scout's "ultimatum"), UncutGems (Uncut Skill/Spirit/Support Gem by level) and
@@ -116,7 +117,7 @@ public sealed class PriceBook
         var v = string.IsNullOrWhiteSpace(league) ? null : league.Trim();
         if (v == _leagueOverride) return;
         _leagueOverride = v;
-        _lastFetchUtc = DateTime.MinValue; // force the next RefreshIfDue to re-fetch
+        _lastFetchUtc = _retryAtUtc = DateTime.MinValue; // force the next RefreshIfDue to re-fetch
     }
 
     /// <summary>Report the league read from game memory (Poe2Live.LeagueName, e.g. "HC Runes of Aldur").
@@ -127,7 +128,7 @@ public sealed class PriceBook
         var v = string.IsNullOrWhiteSpace(league) ? null : league.Trim();
         if (v == _detectedLeague) return;
         _detectedLeague = v;
-        if (_leagueOverride == null) _lastFetchUtc = DateTime.MinValue; // only matters when auto-detecting
+        if (_leagueOverride == null) _lastFetchUtc = _retryAtUtc = DateTime.MinValue; // only matters when auto-detecting
     }
 
     /// <summary>Call periodically (cheap when not due). Kicks a background fetch when stale and not already running.</summary>
@@ -135,6 +136,7 @@ public sealed class PriceBook
     {
         if (_fetching) return;
         if (DateTime.UtcNow - _lastFetchUtc < TimeSpan.FromMinutes(RefreshIntervalMinutes)) return;
+        if (DateTime.UtcNow < _retryAtUtc) return;
         _fetching = true;
         _ = Task.Run(FetchAsync);
     }
@@ -171,13 +173,34 @@ public sealed class PriceBook
 
     // ── fetch ────────────────────────────────────────────────────────────────
 
+    // A failed or empty fetch (offline, or a league poe.ninja has not indexed yet, which is normal for the first
+    // hours of a new league) used to leave _lastFetchUtc stale, so RefreshIfDue refired the ~22 requests on the
+    // next world tick, forever. Now it waits this long before trying again.
+    private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(5);
+    private DateTime _retryAtUtc = DateTime.MinValue;
+
+    private void FetchFailed(string status, string league)
+    {
+        _retryAtUtc = DateTime.UtcNow + RetryAfterFailure;
+        // Prices from a different league (the cache from last league) are wrong for this economy: show none.
+        if (league.Length > 0 && !string.Equals(league, _league, StringComparison.OrdinalIgnoreCase) && IsLoaded)
+        {
+            _byArt = new(StringComparer.OrdinalIgnoreCase);
+            _byName = new(StringComparer.OrdinalIgnoreCase);
+            status += $"; cleared old '{_league}' prices";
+            _league = "";
+        }
+        Status = $"{status}; retry in {RetryAfterFailure.TotalMinutes:0} min";
+    }
+
     private async Task FetchAsync()
     {
+        var league = "";
         try
         {
             Status = "fetching…";
-            var league = await ResolveLeagueAsync().ConfigureAwait(false);
-            if (string.IsNullOrEmpty(league)) { Status = "no league"; return; }
+            league = await ResolveLeagueAsync().ConfigureAwait(false);
+            if (string.IsNullOrEmpty(league)) { FetchFailed("no league", league); return; }
             var lg = Uri.EscapeDataString(league);
 
             var byArt = new Dictionary<string, PricedItem>(StringComparer.OrdinalIgnoreCase);
@@ -192,7 +215,7 @@ public sealed class PriceBook
             foreach (var type in UniqueTypes)
                 await FetchUniquesAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
 
-            if (byArt.Count == 0 && byName.Count == 0) { Status = "fetch returned no rows"; return; }
+            if (byArt.Count == 0 && byName.Count == 0) { FetchFailed($"no prices for '{league}' yet", league); return; }
 
             _byArt = byArt;
             _byName = byName;
@@ -201,40 +224,51 @@ public sealed class PriceBook
             Status = $"loaded {byName.Count} by name + {byArt.Count} by art for '{league}'";
             SaveCache();
         }
-        catch (Exception ex) { Status = $"fetch failed: {ex.Message}"; }
+        catch (Exception ex) { FetchFailed($"fetch failed: {ex.Message}", league); }
         finally { _fetching = false; }
     }
 
     /// <summary>Resolve the league to price against. Precedence: (1) a manual override from settings;
-    /// (2) the league read from game memory (<see cref="SetDetectedLeague"/>) — validated against
-    /// poe2scout's /Leagues so we use its canonical Value casing, but used as-is if the list is
-    /// unreachable, since the in-game string already matches poe.ninja verbatim; (3) fallback to the
-    /// current softcore league from /Leagues. poe2scout's Value strings are exactly what poe.ninja expects.</summary>
+    /// (2) the league read from game memory (<see cref="SetDetectedLeague"/>), matched against poe.ninja's
+    /// economy leagues for canonical casing; SSF has no economy, so "SSF X" prices against "X"; used as-is if
+    /// the list is unreachable, since the in-game string already matches poe.ninja verbatim; (3) poe.ninja's
+    /// newest softcore economy league (a character in a private or unknown league lands here too).</summary>
     private async Task<string> ResolveLeagueAsync()
     {
         if (_leagueOverride != null) return _leagueOverride;
         var detected = _detectedLeague;
-        List<ScoutLeague> leagues;
+        List<NinjaLeague> leagues;
         try
         {
-            var json = await Http.GetStringAsync("https://poe2scout.com/api/poe2/Leagues").ConfigureAwait(false);
-            leagues = JsonSerializer.Deserialize<List<ScoutLeague>>(json, Json) ?? new();
+            var json = await Http.GetStringAsync(NinjaIndexState).ConfigureAwait(false);
+            leagues = JsonSerializer.Deserialize<NinjaIndexStateDto>(json, Json)?.EconomyLeagues ?? new();
         }
         catch
         {
-            return detected ?? ""; // list unreachable — trust the in-game string (already poe.ninja-shaped)
+            return detected ?? ""; // list unreachable: trust the in-game string (already poe.ninja-shaped)
         }
+        return PickLeague(leagues, detected);
+    }
 
+    internal static string PickLeague(IReadOnlyList<NinjaLeague> leagues, string? detected)
+    {
         if (detected != null)
         {
-            var match = leagues.FirstOrDefault(l => string.Equals(l.Value, detected, StringComparison.OrdinalIgnoreCase));
-            return match?.Value ?? detected; // canonical casing if known, else the raw in-game name
+            foreach (var name in new[] { detected, StripSsf(detected) })
+                if (leagues.FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)) is { } m)
+                    return m.Name;
+            if (leagues.Count == 0) return StripSsf(detected);
         }
+        var pick = leagues.FirstOrDefault(l => !l.Hardcore && !l.IsPrivate) ?? leagues.FirstOrDefault();
+        return pick?.Name ?? detected ?? "";
+    }
 
-        var pick = leagues.FirstOrDefault(l => l.IsCurrent && !l.Value.StartsWith("HC", StringComparison.OrdinalIgnoreCase))
-                   ?? leagues.FirstOrDefault(l => l.IsCurrent)
-                   ?? leagues.FirstOrDefault();
-        return pick?.Value ?? "";
+    // "SSF Forbidden Rites" -> "Forbidden Rites"; "SSF HC X" / "HC SSF X" -> "HC X".
+    private static string StripSsf(string league)
+    {
+        var parts = league.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => !p.Equals("SSF", StringComparison.OrdinalIgnoreCase)).ToList();
+        var hc = parts.RemoveAll(p => p.Equals("HC", StringComparison.OrdinalIgnoreCase)) > 0;
+        return (hc ? "HC " : "") + string.Join(' ', parts);
     }
 
     // Convert poe.ninja core.rates → our Exalted-per-Divine / Exalted-per-Chaos. rates are "units per
@@ -391,12 +425,13 @@ public sealed class PriceBook
 
     // ── DTOs ─────────────────────────────────────────────────────────────────────
 
-    // poe2scout /Leagues — used only to discover the current league name.
-    private sealed class ScoutLeague
+    // poe.ninja /poe2/api/data/index-state: economyLeagues = leagues with an economy, newest first.
+    private const string NinjaIndexState = "https://poe.ninja/poe2/api/data/index-state";
+    private sealed class NinjaIndexStateDto
     {
-        public string Value { get; set; } = "";
-        public bool IsCurrent { get; set; }
+        public List<NinjaLeague>? EconomyLeagues { get; set; }
     }
+    internal sealed record NinjaLeague(string Name, bool Hardcore = false, bool IsPrivate = false);
 
     // poe.ninja overview (both exchange + stash item share this shape).
     private sealed class NinjaOverview
