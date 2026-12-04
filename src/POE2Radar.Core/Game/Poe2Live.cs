@@ -107,7 +107,13 @@ public sealed class Poe2Live
         var gameState = Ptr(_gameStateSlot);
         if (gameState == 0) return false;
 
-        foreach (var igs in InGameStateCandidates(gameState))
+        var candidates = InGameStateCandidates(gameState);
+        // Try last call's InGameState first while it is still one of the candidates. Other state objects ahead of
+        // it (e.g. the active state in hideouts) can end before +AreaInstanceData, so reading through them in order
+        // cost one STATUS_PARTIAL_COPY per call, i.e. per render frame (~170 failed reads/s, measured live).
+        var lastIdx = _igsResolved == 0 ? -1 : candidates.IndexOf(_igsResolved);
+        if (lastIdx > 0) { candidates.RemoveAt(lastIdx); candidates.Insert(0, _igsResolved); }
+        foreach (var igs in candidates)
         {
             if (igs == 0) continue;
             var ai = Ptr(igs + Poe2.InGameState.AreaInstanceData);
@@ -117,11 +123,14 @@ public sealed class Poe2Live
             // Metadata string read only when the player pointer changes (zone load / relog), not every tick.
             if (lp != _lpValidated && !ReadMetadata(lp).StartsWith("Metadata/", StringComparison.Ordinal)) continue;
             _lpValidated = lp;
+            _igsResolved = igs;
             inGameState = igs; areaInstance = ai; localPlayer = lp;
             return true;
         }
         return false;
     }
+
+    private nint _igsResolved;   // InGameState that resolved last time (tried first)
 
     // InGameState = first element of the CurrentStatePtr StdVector; fall back to States[]. Reused per call.
     private readonly List<nint> _igsCandidates = new(13);
