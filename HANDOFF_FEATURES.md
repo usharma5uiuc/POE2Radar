@@ -35,7 +35,8 @@ Written 2026-12-04 (weekly usage just reset to 1%). Read this, then `PROGRESS.md
 | 5 | Height-adjusted terrain (5.5) | 4-5% | none |
 | 6 | Overlay zoom panel (5.3) | 5-7% | none |
 | 7 | Campaign guidance (5.4) | 8-12% | none |
-| 8 | Small cleanups | <1% | none |
+| 8 | Control Center GUI: feature toggles + error flags | 3-4% | 1 (for flags) |
+| 9 | Small cleanups | <1% | none |
 
 Total about 30-40%. Stages 1-3 are specified in detail in `OFFSET_RECOVERY_PLAN.md` (including the OR-001..OR-090
 error-code table and the "pattern changed: show the expected solution" behaviour). Below is only what that file
@@ -131,7 +132,31 @@ does not cover.
   (`PathPlanner` already caches fields). Target two areas away: route to the intermediate exit.
 - Stretch [L]: `AreaTransitionComponent` destination read (offsets unvalidated; needs Research first).
 
-## 8. Small cleanups
+## 8. Control Center GUI (feature toggles + error flags)
+
+User request: one place to switch features on/off and see what is failing, without editing JSON.
+
+- Build it as a new **"Control Center" tab in the existing dashboard** (`Web/DashboardHtml.cs`, served at
+  `http://localhost:7777`, F12 opens it). No new window framework, no new dependency; the dashboard already has
+  the toggle-switch markup (`data-set="..."` rows) and POST /api/settings with the C5 Origin check.
+- **Features panel:** one switch per feature, grouped (Radar, Navigation, Pricing, Atlas, Experimental), each with
+  a one-line description and whether it applies live or needs an overlay restart. Cover every bool in
+  `Config/RadarSettings.cs` that is a feature (ShowTerrain, ShowExplored, ShowPath, ShowMonsters, HP bars,
+  LegacyLayeredPresent (restart), AtlasDrawAll, and the new ones: HeightAdjustedTerrain, ZoomPanelEnabled,
+  Campaign mode). Add each to `ApiServer.ReadSettings` and the write switch the same way `showExplored` was done.
+- **Health / error flags panel:** reads `/api/offsets` (stage 1) plus a new `/api/flags` that returns the active
+  conditions with their OR codes: offset family DRIFT/PASS, read-failure state (from `LogReadFailures`, keep the
+  last window's rate and statuses), renderer in use, patch detected, reattach state, vitals self-heal results.
+  Each flag shows code, severity (ok/warn/error), the expected solution text, and the command to run (copy
+  button). Same text as the terminal so they never disagree: keep one source (the OR catalogue in Core).
+- **Recent log:** last ~50 console lines the overlay printed (ring buffer fed where `Console.WriteLine` is used for
+  status), so the user does not need the console window.
+- Stage 3's "Recover offsets" button lives on this tab too.
+- Read-only rule still applies: nothing on this tab can write game memory or send input.
+- [L]: toggling a live feature changes the overlay within a second; a restart-only feature says so; with a
+  deliberately broken offset in a scratch build the matching OR flag shows as error with its fix.
+
+## 9. Small cleanups
 
 - `Core/Game/Poe2Live.cs` comments around lines 270-360 still mention auto-flask / flask triggers; reword.
 - Possibly: GPU device-lost recovery for the DirectComposition path (only if the user ever sees a blank overlay
