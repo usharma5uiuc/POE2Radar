@@ -54,6 +54,7 @@ public sealed partial class RadarApp
         patchedFrom = Bootstrap.PatchedFrom,
         checkedAt = _healthAt == default ? null : _healthAt.ToString("HH:mm:ss"),
         running = _healthRunning == 1,
+        overrides = OffsetOverrides.Active.ToDictionary(o => o.Key, o => $"0x{OffsetOverrides.Defaults[o.Key]:X} -> 0x{o.Value:X}"),
         families = _health.Select(f => new { f.Family, f.Code, f.Ok, f.Detail }),
     };
 

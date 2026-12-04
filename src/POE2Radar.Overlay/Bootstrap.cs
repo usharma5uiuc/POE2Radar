@@ -23,10 +23,7 @@ internal static class Bootstrap
             return 0;
         }
 
-        // PE header: e_lfanew at +0x3C, TimeDateStamp at NT header +8. Changes on every game patch.
-        reader.TryReadStruct<int>(process.MainModuleBase + 0x3C, out var lfanew);
-        reader.TryReadStruct<uint>(process.MainModuleBase + lfanew + 8, out var stamp);
-        var build = Build = $"{process.MainModuleSize:X}-{stamp:X8}";
+        var build = Build = OffsetOverrides.BuildStamp(process, reader);
         var buildFile = Path.Combine(Path.GetDirectoryName(POE2Radar.Overlay.Config.RadarSettings.FilePath)!, "last_game_build.txt");
         var lastBuild = File.Exists(buildFile) ? File.ReadAllText(buildFile).Trim() : null;
         PatchedFrom = lastBuild is not null && lastBuild != build ? lastBuild : null;
@@ -55,7 +52,7 @@ internal static class Bootstrap
         if (firstHit is null)
         {
             Console.Error.WriteLine(OrCodes.Line("OR-010", $"No GameState AOB match ({AobPatterns.GameStateRefs.Length} pattern(s); module " +
-                $"{Path.GetFileName(process.ModulePath)} size 0x{process.MainModuleSize:X}, PE timestamp 0x{stamp:X8}). " +
+                $"{Path.GetFileName(process.ModulePath)} size 0x{process.MainModuleSize:X}, build {build}). " +
                 "If --recover-all finds a relaxed match it reports OR-011 with a proposed pattern instead."));
             return 0;
         }

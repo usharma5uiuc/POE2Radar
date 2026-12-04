@@ -1087,7 +1087,9 @@ public sealed class Poe2Live
     {
         // One read of the contiguous Flags..Zoom block instead of 5 separate reads (2.4).
         visible = false; shiftX = shiftY = zoom = 0;
-        const int start = Poe2.UiElement.Flags, len = Poe2.MapUiElement.Zoom + 4 - start;
+        // Offsets are overridable (stage 2), so the Flags < Shift < DefaultShift < Zoom layout is checked, not assumed.
+        int start = Poe2.UiElement.Flags, len = Poe2.MapUiElement.Zoom + 4 - start;
+        if (Poe2.MapUiElement.Shift < start || Poe2.MapUiElement.DefaultShift < start || len is <= 0 or > 0x400) return false;
         Span<byte> b = stackalloc byte[len];
         if (_reader.TryReadBytes(el + start, b) < len) return false;
         if (BitConverter.ToSingle(b[(Poe2.MapUiElement.DefaultShift + 4 - start)..]) != -20f) return false;
@@ -1378,7 +1380,11 @@ public sealed class Poe2Live
         // first), so a slot rect costs one size read instead of a parent-chain walk. Same math as
         // UiUnscaledPos: pos = parentPos + (PositionModifier if flag 0x0A) + RelativePos.
         // One read per node covers RelativePos .. ScaleIndex (rel, modifier, scale mul, flags, scale index).
-        const int blkStart = Poe2.UiElement.RelativePos, blkLen = Poe2.UiElement.ScaleIndex + 1 - blkStart;
+        // Offsets are overridable (stage 2): check the block layout instead of assuming it.
+        int blkStart = Poe2.UiElement.RelativePos, blkLen = Poe2.UiElement.ScaleIndex + 1 - blkStart;
+        if (Math.Min(Poe2.UiElement.Flags, Math.Min(Poe2.UiElement.PositionModifier, Poe2.UiElement.LocalScaleMul)) < blkStart
+            || Math.Max(Poe2.UiElement.Flags, Math.Max(Poe2.UiElement.PositionModifier + 4, Poe2.UiElement.LocalScaleMul)) + 4 > blkLen + blkStart
+            || blkLen is <= 0 or > 0x400) return null;
         Span<byte> b = stackalloc byte[blkLen];
         var queue = _hoverQueue; queue.Clear();
         var visited = _bfsVisited; visited.Clear();

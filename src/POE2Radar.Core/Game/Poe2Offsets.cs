@@ -39,9 +39,9 @@ public static class Poe2
     /// </summary>
     public static class InGameState
     {
-        public const int AreaInstanceData = 0x2A0; // ✓ → AreaInstance (validated: target holds the local player). 2026-09-05 league patch shifted +0x10 (was 0x290).
-        public const int UiRoot           = 0x300; // ✓ → root UiElement (self-ref; children are UI elements). 2026-09-05 league patch shifted +0x10 (was 0x2F0).
-        public const int Camera           = 0x378; // ✓ → Camera object (Zoom @ +0x528 == 1.0 confirmed). 2026-09-05 league patch shifted +0x10 (was 0x368).
+        public static int AreaInstanceData = 0x2A0; // ✓ → AreaInstance (validated: target holds the local player). 2026-09-05 league patch shifted +0x10 (was 0x290).
+        public static int UiRoot           = 0x300; // ✓ → root UiElement (self-ref; children are UI elements). 2026-09-05 league patch shifted +0x10 (was 0x2F0).
+        public static int Camera           = 0x378; // ✓ → Camera object (Zoom @ +0x528 == 1.0 confirmed). 2026-09-05 league patch shifted +0x10 (was 0x368).
         public const int WorldData        = 0x310; // (GH2-drift) → WorldData (area name + camera) — TBD
         public const int UiRootStructPtr  = 0x340; // (GH2-drift) reads 0 here — TBD
     }
@@ -60,14 +60,14 @@ public static class Poe2
     /// </summary>
     public static class AreaInstance
     {
-        public const int AreaInfoPtr      = 0x0A0;  // ✓ → WorldAreas row (see Poe2.AreaInfo); Code validated 'G4_11_1a'/'Ngakanu'. 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x098; +0x0A8 now holds the WorldAreas.dat file object). 2026-09-05 shifted -0x08 (was 0x0A0).
-        public const int LocalPlayer      = 0x5D8;  // ✓ → player Entity (--recover brute-force hit). 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x5D0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x5B8); 2026-06-25 shifted +0x18 (was 0x5A0).
-        public const int ServerDataPtr    = 0x5B8;  // ✓ → ServerData (gateway to player inventories; +0x20 here = LocalPlayer @ 0x5D8; League wstring validated). 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x5B0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x598); 2026-06-25 shifted +0x18 (was 0x580).
-        public const int AwakeEntities    = 0x718;  // ✓ StdMap of live entities (id→EntityPtr). 2026-11 'Forbidden Rites' league patch shifted +0x28 (was 0x6F0) — NOT the +0x08 of LocalPlayer/ServerData. 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x6D8); 2026-06-25 shifted +0x18 (was 0x6C0).
-        public const int SleepingEntities = 0x728;  // ✓ StdMap. 2026-11 'Forbidden Rites' league patch shifted +0x28 (was 0x700). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x6E8); 2026-06-25 shifted +0x18 (was 0x6D0).
-        public const int TerrainMetadata  = 0x8F8;  // ✓ TerrainStruct base (--verify-fields: 110x63 tiles, CONSISTENT). 2026-11 'Forbidden Rites' league patch shifted +0x28 (was 0x8D0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x8B8); 2026-06-25 shifted +0x18 (was 0x8A0).
-        public const int CurrentAreaLevel = 0x0C4;  // ✓ int — per-area (53 = WorldAreas row level for G4_11_1a). 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x0BC). 2026-09-05 league patch shifted -0x08 (was 0x0C4, which now reads 0).
-        public const int CurrentAreaHash  = 0x11C;  // ✓ uint — per-area random hash. 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x114, which now reads a pointer's high dword). 2026-09-05 league patch shifted -0x08 (was 0x11C).
+        public static int AreaInfoPtr      = 0x0A0;  // ✓ → WorldAreas row (see Poe2.AreaInfo); Code validated 'G4_11_1a'/'Ngakanu'. 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x098; +0x0A8 now holds the WorldAreas.dat file object). 2026-09-05 shifted -0x08 (was 0x0A0).
+        public static int LocalPlayer      = 0x5D8;  // ✓ → player Entity (--recover brute-force hit). 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x5D0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x5B8); 2026-06-25 shifted +0x18 (was 0x5A0).
+        public static int ServerDataPtr    = 0x5B8;  // ✓ → ServerData (gateway to player inventories; +0x20 here = LocalPlayer @ 0x5D8; League wstring validated). 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x5B0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x598); 2026-06-25 shifted +0x18 (was 0x580).
+        public static int AwakeEntities    = 0x718;  // ✓ StdMap of live entities (id→EntityPtr). 2026-11 'Forbidden Rites' league patch shifted +0x28 (was 0x6F0) — NOT the +0x08 of LocalPlayer/ServerData. 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x6D8); 2026-06-25 shifted +0x18 (was 0x6C0).
+        public static int SleepingEntities = 0x728;  // ✓ StdMap. 2026-11 'Forbidden Rites' league patch shifted +0x28 (was 0x700). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x6E8); 2026-06-25 shifted +0x18 (was 0x6D0).
+        public static int TerrainMetadata  = 0x8F8;  // ✓ TerrainStruct base (--verify-fields: 110x63 tiles, CONSISTENT). 2026-11 'Forbidden Rites' league patch shifted +0x28 (was 0x8D0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x8B8); 2026-06-25 shifted +0x18 (was 0x8A0).
+        public static int CurrentAreaLevel = 0x0C4;  // ✓ int — per-area (53 = WorldAreas row level for G4_11_1a). 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x0BC). 2026-09-05 league patch shifted -0x08 (was 0x0C4, which now reads 0).
+        public static int CurrentAreaHash  = 0x11C;  // ✓ uint — per-area random hash. 2026-11 'Forbidden Rites' league patch shifted +0x08 (was 0x114, which now reads a pointer's high dword). 2026-09-05 league patch shifted -0x08 (was 0x11C).
     }
 
     /// <summary>
@@ -133,9 +133,9 @@ public static class Poe2
     public static class Life
     {
         public const int Owner        = 0x008; // ComponentHeader.EntityPtr (back-pointer to entity)
-        public const int Health       = 0x1B0; // ✓ VitalStruct (was 0x1A8 pre-patch)
-        public const int Mana         = 0x208; // ✓ VitalStruct (was 0x1F8 pre-patch)
-        public const int EnergyShield = 0x264; // ✓ VitalStruct. 2026-11 'Forbidden Rites' patch: the runtime self-heal relocated it 0x248->0x264 live (was 0x230 before 2026-09-05). Re-check with Research --vitals
+        public static int Health       = 0x1B0; // ✓ VitalStruct (was 0x1A8 pre-patch)
+        public static int Mana         = 0x208; // ✓ VitalStruct (was 0x1F8 pre-patch)
+        public static int EnergyShield = 0x264; // ✓ VitalStruct. 2026-11 'Forbidden Rites' patch: the runtime self-heal relocated it 0x248->0x264 live (was 0x230 before 2026-09-05). Re-check with Research --vitals
     }
 
     /// <summary>VitalStruct — ✓ (Max/Current confirmed). Reuse <see cref="VitalStruct"/> for reads.</summary>
@@ -469,9 +469,9 @@ public static class Poe2
     /// </summary>
     public static class MapUiElement
     {
-        public const int Shift        = 0x350; // ✓ StdTuple2D<float>. 2026-09-05 league patch shifted -0x18 (was 0x368).
-        public const int DefaultShift = 0x358; // ✓ StdTuple2D<float> (0,-20). 2026-09-05 league patch shifted -0x18 (was 0x370).
-        public const int Zoom         = 0x390; // ✓ float (0.5 live). 2026-09-05 league patch shifted -0x18 (was 0x3A8).
+        public static int Shift        = 0x350; // ✓ StdTuple2D<float>. 2026-09-05 league patch shifted -0x18 (was 0x368).
+        public static int DefaultShift = 0x358; // ✓ StdTuple2D<float> (0,-20). 2026-09-05 league patch shifted -0x18 (was 0x370).
+        public static int Zoom         = 0x390; // ✓ float (0.5 live). 2026-09-05 league patch shifted -0x18 (was 0x3A8).
     }
 
     /// <summary>UiElement base — ✓ validated live (GH2's offsets drifted: Self 0x30→0x8, Flags 0x1B8→0x180).
@@ -484,17 +484,17 @@ public static class Poe2
         public const int ChildrenEnd    = 0x18;  // ✓ StdVector end
         public const int PositionModifier = 0x108; // StdTuple2D<float>; added to parent pos when Flags bit 0x0A set. 2026-09-05: was 0xF0 (moved +0x18, NOT the -0x18 the neighbouring fields took — do not infer it).
         public const int Parent         = 0xB8;  // ✓ (community) parent UiElement; true UI root = *(UiRoot+0xB8). UNCHANGED by the 2026-09-05 league patch — verified 270/270 by --ui-parentscan (child round-trips through the candidate's Children vector). The class did NOT shift uniformly: Self/Children/Parent held still while Flags moved -0x18 and Text -0x30, so verify each field, never apply one blanket shift.
-        public const int RelativePos    = 0x100; // ✓ StdTuple2D<float> position relative to parent (varies per atlas node). 2026-09-05 league patch: -0x18 (was 0x118).
-        public const int LocalScaleMul  = 0x118; // float local scale multiplier (also the atlas zoom on node elements). 2026-09-05 league patch: -0x18 (was 0x130).
-        public const int Flags          = 0x168; // ✓ uint; IsVisibleLocal = bit 0x0B. 2026-09-05 league patch: -0x18 (was 0x180); re-confirmed live by map-toggle diff 0x00502EF1↔0x005026F1 (--map-watch).
+        public static int RelativePos    = 0x100; // ✓ StdTuple2D<float> position relative to parent (varies per atlas node). 2026-09-05 league patch: -0x18 (was 0x118).
+        public static int LocalScaleMul  = 0x118; // float local scale multiplier (also the atlas zoom on node elements). 2026-09-05 league patch: -0x18 (was 0x130).
+        public static int Flags          = 0x168; // ✓ uint; IsVisibleLocal = bit 0x0B. 2026-09-05 league patch: -0x18 (was 0x180); re-confirmed live by map-toggle diff 0x00502EF1↔0x005026F1 (--map-watch).
         public const int FlagVisibleBit = 0x0B;  // ✓ visible bit (set when shown)
         public const int FlagModifyPosBit = 0x0A; // when set, PositionModifier (+0x108) is added to the parent pos
         public const int ScaleIndex     = 0x172; // byte; selects which axis scale(s) apply (1=v1,2=v2,3=v1×v2). root=3. 2026-09-05 league patch: -0x18 (was 0x18A).
         public const int Text           = 0x360; // ✓ std::wstring of the element's displayed text. 2026-09-05 league patch: -0x30 (was 0x390) — note this is NOT the -0x18 the rest of the class moved, so derive it with --ui-textscan (offset histogram over visible elements) rather than by applying the class shift.
                                                   // Validated live 2026-06-14: every text element (loot tags, skill
                                                   // rows, runeforge rows) holds its UTF-16 string here.
-        public const int SizeW          = 0x270; // ✓ float unscaled width  (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x288).
-        public const int SizeH          = 0x274; // ✓ float unscaled height (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x28C).
+        public static int SizeW          = 0x270; // ✓ float unscaled width  (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x288).
+        public static int SizeH          = 0x274; // ✓ float unscaled height (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x28C).
         // Full visibility is hierarchical: an element is shown iff its own bit 0x0B AND every
         // ancestor's bit are set. Walk Parent (+0xB8) up to the root.
         // Screen geometry (GH2 UiElementBaseFuncs): v1 = winW/2560, v2 = winH/1600 (BaseResolution

@@ -35,6 +35,9 @@ for (var first = true; !userQuit; first = false)
     Console.WriteLine($"Attached to {process.ProcessName} (PID {process.ProcessId})");
 
     var reader = new MemoryReader(process);
+    // Stage 2: drift-prone offsets from config/offsets_override.json (only when its build matches the game).
+    foreach (var line in OffsetOverrides.Apply(OverridePath, OffsetOverrides.BuildStamp(process, reader)))
+        Console.WriteLine(line);
     var slot = Bootstrap.ResolveGameStateSlot(process, reader);
     if (slot == 0)
     {
@@ -61,3 +64,8 @@ for (var first = true; !userQuit; first = false)
 
 Console.WriteLine("Done.");
 return 0;
+
+static partial class Program
+{
+    internal static string OverridePath => Path.Combine(Path.GetDirectoryName(POE2Radar.Overlay.Config.RadarSettings.FilePath)!, OffsetOverrides.FileName);
+}
