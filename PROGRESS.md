@@ -1,8 +1,18 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-04):** next session finishes all remaining features from `HANDOFF_FEATURES.md`
+**Start here (2026-12-04, later):** `HANDOFF_FEATURES.md` items 1-4 and 8 are DONE and pushed:
+00fccf3 health check + OR codes + /api/offsets,flags,log; 81ae1f5 override file; d26f9c0 Research
+`--recover-all`; 74f1432 Recover/Map check backend + publish ships `publish\research\`; ddd9ad7 Control
+Center dashboard tab. Remaining, in order: 5 height terrain, 6 zoom panel, 7 campaign guidance, 9 cleanups,
+then rebuild `publish` (user asked: commit and recompile when done) and refresh these docs. The Control
+Center feature table (`CC_FEATURES` in DashboardHtml.cs) already lists `heightAdjustedTerrain`,
+`zoomPanelEnabled`, `campaignMode`: they appear once those settings exist in RadarSettings + ApiServer.
+All of it is [L] (untested in game). Reverse-engineering setup and the Friday 2026-12-11 Ghidra session are
+in `HANDOFF_RE.md`.
+
+Older note: next session finishes all remaining features from `HANDOFF_FEATURES.md`
 (offset health check, override file, recover button, `--recover-all`, height terrain, zoom panel, campaign
-guidance). Reverse-engineering setup and the Friday 2026-12-11 Ghidra session are in `HANDOFF_RE.md`.
+guidance).
 Since the table below: November-patch offsets (799382b), auto-reattach restored (6b5b871), quieter read-failure
 log (ff09496), ES 0x264 (53c292e), offset-recovery plan (a98d0fb). `main` == `optimizations`.
 

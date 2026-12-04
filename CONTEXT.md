@@ -29,5 +29,14 @@ Decisions / gotchas:
 - Read-failure log: silent unless non-null failures average >= 50/s for a minute; drift hint after 3 such minutes.
   Normal mapping churn is ~10-30/s incl. null reads (stale entity pointers), not drift.
 - C4 auto-reattach was removed then restored at the user's request (GetExitCodeProcess every ~500 ms).
+- Tooling gotcha: the Bash tool collapses `\\` to `\` inside heredocs, so Python edit scripts with `"\\n"` or
+  Windows paths silently change or miss. Use the Edit/Write tools for anything with backslashes, or write the
+  snippet to a scratch file with Write and have Python read it.
+- Offset recovery design: 22 drift-prone offsets are `static int` (Poe2Offsets.cs); `OffsetOverrides` resets
+  them to the compiled defaults on every attach, then applies `config/offsets_override.json` if its build
+  matches. Health check (Core `OffsetHealth`) only validates; candidate search lives in Research
+  `RecoverAll.cs` (repo rule: discovery stays in Research). Overlay runs `publish\research\POE2Radar.Research.exe`
+  as a child. Apply writes `offsets_override.json.pending` (previous content + failing count); the next health
+  check keeps or rolls back (OR-070). `Program.OverridePath` is the single path.
 - Ghidra 12.1.4 + GhidraMCP 2.0 installed for static RE; see HANDOFF_RE.md. User rule: no Cheat Engine, no
   debugger on the live game.
