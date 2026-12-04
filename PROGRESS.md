@@ -1,14 +1,13 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-04, later):** `HANDOFF_FEATURES.md` items 1-4 and 8 are DONE and pushed:
-00fccf3 health check + OR codes + /api/offsets,flags,log; 81ae1f5 override file; d26f9c0 Research
+**Start here (2026-12-04, final):** every item in `HANDOFF_FEATURES.md` is DONE and pushed (`main` ==
+`optimizations` == baae094): 00fccf3 health check + OR codes; 81ae1f5 override file; d26f9c0 Research
 `--recover-all`; 74f1432 Recover/Map check backend + publish ships `publish\research\`; ddd9ad7 Control
-Center dashboard tab. Remaining, in order: 5 height terrain, 6 zoom panel, 7 campaign guidance, 9 cleanups,
-then rebuild `publish` (user asked: commit and recompile when done) and refresh these docs. The Control
-Center feature table (`CC_FEATURES` in DashboardHtml.cs) already lists `heightAdjustedTerrain`,
-`zoomPanelEnabled`, `campaignMode`: they appear once those settings exist in RadarSettings + ApiServer.
-All of it is [L] (untested in game). Reverse-engineering setup and the Friday 2026-12-11 Ghidra session are
-in `HANDOFF_RE.md`.
+Center tab; 3fa394f height-adjusted terrain (5.5); 00a0028 zoom panel (5.3); 72b07d4 campaign guidance (5.4);
+baae094 flask-comment cleanup. Device-lost recovery for DComp skipped (add only if a blank overlay is seen
+after a driver reset). `publish\` rebuilt with `publish.ps1 main` (config kept). Everything since the
+optimization table is [L]: next step is the user running the checklist below (items 18-24 are new).
+Reverse-engineering setup and the Friday 2026-12-11 Ghidra session are in `HANDOFF_RE.md`.
 
 Older note: next session finishes all remaining features from `HANDOFF_FEATURES.md`
 (offset health check, override file, recover button, `--recover-all`, height terrain, zoom panel, campaign
@@ -87,3 +86,19 @@ dead `FogBitmap`/`ExplorationTracker` code left in place.
 15. Run the overlay before PoE2 starts, and once without admin: messages list the exe names / say "Run as Administrator".
 16. Turn on "Show explored" in the dashboard, walk a map, open the map: unvisited ground is dimmed, visited ground clear; town portal back in keeps it.
 17. After a game patch: startup prints "Game patched since the last successful run (build A -> B)" once, then not again after a successful attach.
+18. Startup prints the offset health summary; dashboard Control Center tab shows all families ok, the flags,
+    and the recent log. Re-check button reruns it.
+19. Control Center "Recover offsets" on the current build reports nothing changed (no override written).
+    "Map check": toggle the map when asked; it reports the visibility bit as matching.
+20. `config\offsets_override.json` with a wrong build stamp is ignored with a log line; with the right stamp
+    its values apply on attach.
+21. Height terrain: turn on `heightAdjustedTerrain`, walk a zone with stairs/cliffs; walls line up better
+    than flat. Also run `research\POE2Radar.Research.exe --terrain-height` in game: offsets 0x134 (tile height
+    multiplier) and 0x1B0 (Render terrain height) are unvalidated.
+22. Zoom panel: enable in Settings; panel draws in the chosen corner with the map open or closed;
+    PageUp/PageDown change its scale and the value persists.
+23. Campaign mode (Control Center toggle) on a campaign character: entering an area selects the exit to the
+    next main-path area as nav target 0 and logs "Campaign: next: ..."; the Campaign flag shows the same.
+    Hub steps (town, waypoint, ship) give a "no unvisited main-path area reachable" status by design.
+    `config\campaign_progress.json` gains the area per league/character.
+24. Recover offsets with a deliberately bad override applied: the next health check rolls it back (OR-070).
