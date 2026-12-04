@@ -268,8 +268,8 @@ public sealed class Poe2Live
     {
         public float HpPct   => HpUnreserved   > 0 ? 100f * HpCur   / HpUnreserved   : 100f;
         public float ManaPct => ManaUnreserved > 0 ? 100f * ManaCur / ManaUnreserved : 100f;
-        // ES% is 100 when there is no ES pool (Max 0, or the offset couldn't be confirmed) so an
-        // "ES" / "Either" flask trigger never fires on a build that has no shield to restore.
+        // ES% is 100 when there is no ES pool (Max 0, or the offset couldn't be confirmed), so a build with
+        // no shield reads as full rather than empty.
         public float EsPct   => EsUnreserved   > 0 ? 100f * EsCur   / EsUnreserved   : 100f;
         public bool  HasEs   => EsUnreserved > 0;
     }
@@ -280,14 +280,13 @@ public sealed class Poe2Live
     // VitalStruct offsets WITHIN the Life component slide between patches (e.g. 2026-06-04: Health
     // 0x1A8→0x1B0, Mana 0x1F8→0x208, ES 0x230→0x248 — each by a different small amount). We validate
     // each configured offset against a live Life component once; if it doesn't read a valid pool we
-    // re-anchor it (see ResolveVitalOffset) so a minor layout shift degrades gracefully (auto-flask +
-    // HP bars keep working) instead of silently reading 0. The same offsets back the monster HP reads
+    // re-anchor it (see ResolveVitalOffset) so a minor layout shift degrades gracefully (player vitals
+    // and HP bars keep working) instead of silently reading 0. The same offsets back the monster HP reads
     // (identical component layout). Logged loudly so the table still gets updated.
     //
-    // Health and ES BOTH self-heal; Mana is best-effort (kept for the mana flask but never gated on).
+    // Health and ES BOTH self-heal; Mana is best-effort (display only, never gated on).
     // _esOffKnown gates the ES read: if ES can't be confirmed near its offset we suppress the read
-    // entirely (→ ES% reads 100 → the ES/Either trigger never fires) rather than risk reading a decoy
-    // and misfiring the flask.
+    // entirely (ES% reads 100) rather than risk showing a decoy struct as the shield.
     private int _healthOff = Poe2.Life.Health, _manaOff = Poe2.Life.Mana, _esOff = Poe2.Life.EnergyShield;
     private bool _esOffKnown = true;
     private bool _vitalOffsetsResolved;
@@ -360,17 +359,17 @@ public sealed class Poe2Live
                 "ES reads suppressed (shown as full) until the table is updated (Research --vitals).");
         }
 
-        // Mana: best-effort relocation only. The mana flask is never gated on a confident read — if it
-        // drifts past the window it keeps the configured offset (reads 0 → mana% 100 → no misfire).
+        // Mana: best-effort relocation only; nothing depends on it. If it drifts past the window it keeps
+        // the configured offset (reads 0, so mana% shows 100).
         var mana = ResolveVitalOffset(lifeComp, Poe2.Life.Mana);
         if (mana >= 0) _manaOff = mana;
     }
 
     /// <summary>
     /// Local player HP/mana as current vs. *unreserved* max (auras reserve part of the pool, so
-    /// raw Max would understate the real % full). Drives the auto-flask thresholds. Returns null
-    /// when the Life component / vitals can't be read plausibly (Max &lt;= 0) — the caller MUST treat
-    /// that as "unknown" and NOT fire flasks, rather than assuming full/empty.
+    /// raw Max would understate the real % full). Returns null when the Life component / vitals can't
+    /// be read plausibly (Max &lt;= 0); callers treat that as "unknown", not as full or empty. The call
+    /// also runs EnsureVitalOffsets, which the monster HP bars depend on.
     /// </summary>
     public Vitals? PlayerVitals(nint localPlayer)
     {
