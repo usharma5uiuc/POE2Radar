@@ -90,11 +90,60 @@ public sealed class OverlayRenderer : IDisposable
         _ready = true;
     }
 
+    // Everything made on the render target or its factory. Dropped on device loss and rebuilt lazily.
+    private void ReleaseDeviceResources()
+    {
+        _bPlayer?.Dispose(); _bOther?.Dispose(); _bText?.Dispose(); _bPanel?.Dispose(); _bLandmark?.Dispose();
+        _bPath?.Dispose(); _bStyle?.Dispose();
+        _bPlayer = _bOther = _bText = _bPanel = _bLandmark = _bPath = _bStyle = null;
+        foreach (var geo in _geoCache.Values.Where(g => g is not null).Distinct()) geo!.Dispose();
+        _geoCache.Clear();
+        _tf?.Dispose(); _tf = null;
+        _terrain?.Dispose(); _terrain = null;
+        _fog?.Dispose(); _fog = null;
+        _atlasIcons?.Dispose(); _atlasIcons = null;
+        _ready = false;
+    }
+
+    // Device loss (driver update/reset, TDR, GPU removed): drop resources, then rebuild the window's device
+    // once a second until it succeeds. Without this the overlay stays blank until restart.
+    private bool _deviceLost;
+    private long _nextRecreateAt;
+
+    private void OnDeviceLost(string why)
+    {
+        Console.WriteLine($"Renderer: GPU device lost ({why}); recreating.");
+        ReleaseDeviceResources();
+        _deviceLost = true;
+        _nextRecreateAt = 0;
+    }
+
+    private bool TryRecoverDevice()
+    {
+        var now = Environment.TickCount64;
+        if (now < _nextRecreateAt) return false;
+        try
+        {
+            _window.RecreateDevice();
+            _deviceLost = false;
+            _lastEmpty = false;   // force a full redraw on the new buffers
+            Console.WriteLine("Renderer: device recreated.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_nextRecreateAt == 0) Console.WriteLine($"Renderer: device not ready yet ({ex.Message}); retrying every second.");
+            _nextRecreateAt = now + 1000;
+            return false;
+        }
+    }
+
     private bool _lastEmpty;
     private (int w, int h) _lastSize;
 
     public void Render(RenderContext ctx)
     {
+        if (_deviceLost && !TryRecoverDevice()) return;
         if (!_window.IsValid) return;
         // Nothing to draw (unfocused / not in game) and the last frame was already the cleared one, at the same
         // size: skip BeginDraw..Present entirely. A resize always redraws (fresh buffers have no defined content).
@@ -107,6 +156,7 @@ public sealed class OverlayRenderer : IDisposable
         rt.BeginDraw();
         rt.Clear(new Color4(0f, 0f, 0f, 0f));
         rt.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
+        SharpGen.Runtime.Result endHr;
         try
         {
             // Draw nothing unless PoE2 is the foreground window — so the overlay never shows
@@ -152,8 +202,9 @@ public sealed class OverlayRenderer : IDisposable
                 DrawCurrencyExchange(rt, ctx);         // currency-exchange order-book depth panel (top-right, screen-space)
             }
         }
-        finally { rt.EndDraw(); }
-        _window.Present();
+        finally { endHr = rt.EndDraw(); }
+        if (endHr == Vortice.Direct2D1.ResultCode.RecreateTarget) OnDeviceLost("EndDraw: recreate target");
+        else if (!_window.Present()) OnDeviceLost("Present: device removed/reset");
     }
 
     /// <summary>The F10 atlas route: the shortest path (through the node connection graph) from the player's
@@ -1263,15 +1314,5 @@ public sealed class OverlayRenderer : IDisposable
         return new NumVec2(center.X + md.X, center.Y + md.Y);
     }
 
-    public void Dispose()
-    {
-        _bPlayer?.Dispose(); _bOther?.Dispose(); _bText?.Dispose(); _bPanel?.Dispose(); _bLandmark?.Dispose();
-        _bPath?.Dispose(); _bStyle?.Dispose();
-        foreach (var geo in _geoCache.Values.Where(g => g is not null).Distinct()) geo!.Dispose();
-        _geoCache.Clear();
-        _tf?.Dispose();
-        _terrain?.Dispose();
-        _fog?.Dispose();
-        _atlasIcons?.Dispose();
-    }
+    public void Dispose() => ReleaseDeviceResources();
 }

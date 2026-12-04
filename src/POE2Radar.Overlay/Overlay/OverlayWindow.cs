@@ -353,15 +353,17 @@ public sealed class OverlayWindow : IDisposable
     /// Must be called after the renderer's <c>EndDraw</c> each frame, while the DIB is in
     /// a consistent state.
     /// </summary>
-    public void Present()
+    /// <returns>False when the GPU device is gone (driver reset/TDR, adapter removed): call
+    /// <see cref="RecreateDevice"/> after dropping every resource made on the old target.</returns>
+    public bool Present()
     {
         if (_composition)
         {
             // Our own pacer times frames, so no vsync wait here (sync interval 0).
-            _swapChain?.Present(0, DXGI.PresentFlags.None);
-            return;
+            var hr = _swapChain?.Present(0, DXGI.PresentFlags.None) ?? SharpGen.Runtime.Result.Ok;
+            return hr != DXGI.ResultCode.DeviceRemoved && hr != DXGI.ResultCode.DeviceReset;
         }
-        if (_hwnd == 0 || _memDC == 0) return;
+        if (_hwnd == 0 || _memDC == 0) return true;
 
         OverlayNative.GdiFlush();
         var screenDC = OverlayNative.GetDC(0);
@@ -386,6 +388,27 @@ public sealed class OverlayWindow : IDisposable
         {
             OverlayNative.ReleaseDC(0, screenDC);
         }
+        return true;
+    }
+
+    /// <summary>
+    /// Rebuild the factory/device/target after a device loss; the window, its position and size stay. Throws
+    /// if the GPU is not back yet (the caller retries later); the renderer must already have released every
+    /// brush, bitmap and geometry made on the old target or factory.
+    /// </summary>
+    public void RecreateDevice()
+    {
+        var (w, h) = (Width, Height);
+        if (_composition)
+        {
+            DisposeComposition();
+            InitializeComposition(w, h);
+            return;
+        }
+        _renderTarget?.Dispose(); _renderTarget = null;
+        _d2dFactory?.Dispose(); _d2dFactory = null;
+        InitializeDirect2D();
+        AllocateBackingBitmap(w, h);
     }
 
     /// <summary>Track the PoE window's screen rect; resize backing bitmap if dimensions changed.</summary>
