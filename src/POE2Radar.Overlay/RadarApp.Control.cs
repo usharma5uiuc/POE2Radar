@@ -30,6 +30,7 @@ public sealed partial class RadarApp
                                   (Bootstrap.PatchedFrom is not null ? " (game patched since the last run)" : "") + ".");
                 foreach (var f in loud ? res : bad)
                     Console.WriteLine(f.Ok ? $"  PASS  {f.Family,-10} {f.Detail}" : "  " + OrCodes.Line(f.Code, $"{f.Family} DRIFT: {f.Detail}"));
+                ResolvePendingOverride(bad.Count);
             }
             catch (Exception ex) { Console.Error.WriteLine($"Offset health check failed: {ex.Message}"); }
             finally { _healthRunning = 0; }
@@ -102,6 +103,17 @@ public sealed partial class RadarApp
                 return new { flags = BuildFlags() };
             case "/api/log":
                 return new { lines = LogTee.Recent() };
+            case "/api/recover":
+                // POST {"kind":"recover"|"mapcheck"} starts a job; POST {"apply":true} applies the last result.
+                if (method == "POST")
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                    var root = doc.RootElement;
+                    if (root.TryGetProperty("apply", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.True) return ApplyRecovery();
+                    var kind = root.TryGetProperty("kind", out var k) ? k.GetString() : null;
+                    return kind is "recover" or "mapcheck" ? StartJob(kind) : new { error = "kind must be recover or mapcheck" };
+                }
+                return JobJson();
             default:
                 return null;
         }

@@ -41,6 +41,7 @@ for (var first = true; !userQuit; first = false)
     var slot = Bootstrap.ResolveGameStateSlot(process, reader);
     if (slot == 0)
     {
+        if (RadarApp.RollbackPendingOverride("the GameState chain did not resolve")) continue;
         if (first) return 2;
         Console.WriteLine("Game not ready yet (still loading?). Retrying in 5 s.");
         Thread.Sleep(5000);
@@ -57,6 +58,7 @@ for (var first = true; !userQuit; first = false)
         current = app;
         app.Run();
         current = null;
+        if (app.ReattachRequested) { Console.WriteLine("Reattaching with the new offsets..."); continue; }
         if (!app.GameExited) break;
     }
     Console.WriteLine("\nPoE2 closed. Waiting for it to restart (Ctrl+C to quit)...");
