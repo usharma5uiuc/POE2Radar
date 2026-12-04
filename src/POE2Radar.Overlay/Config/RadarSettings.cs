@@ -37,6 +37,9 @@ public sealed class RadarSettings
     public float ZoomPanelScale { get; set; } = 0.25f;   // like the map zoom: smaller = more area
     public float ZoomPanelSize { get; set; } = 360f;     // panel side in pixels
     public string ZoomPanelCorner { get; set; } = "TopRight"; // TopLeft/TopRight/BottomLeft/BottomRight
+    // Campaign guidance (5.4): select the exit toward the next main-path campaign area as nav target 0.
+    // Visited areas per character persist in config/campaign_progress.json.
+    public bool CampaignMode { get; set; } = false;
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.
     public bool ShowPlayerBlip { get; set; } = true;
 

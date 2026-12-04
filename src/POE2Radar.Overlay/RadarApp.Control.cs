@@ -85,6 +85,10 @@ public sealed partial class RadarApp
             _window.UsesComposition ? "DirectComposition" : "layered window" + (_settings.LegacyLayeredPresent ? " (forced by setting)" : " (DirectComposition failed to start)"),
             "If the overlay is blank or not transparent, toggle LegacyLayeredPresent and restart.", null));
 
+        if (_settings.CampaignMode)
+            flags.Add(new("", _campaignStatus.StartsWith("next:", StringComparison.Ordinal) && !_campaignStatus.Contains("looking") ? "ok" : "warn",
+                "Campaign guidance", _campaignStatus, "Exits come from curated landmark labels; hubs (town, waypoint, ship) are not routed.", null));
+
         flags.Add(new("", Bootstrap.PatchedFrom is null ? "ok" : "warn", "Game build",
             Bootstrap.PatchedFrom is null ? Bootstrap.Build : $"patched {Bootstrap.PatchedFrom} -> {Bootstrap.Build}",
             "After a patch, check the offset families above; recover any that drifted.", null));

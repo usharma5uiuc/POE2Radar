@@ -496,6 +496,7 @@ public sealed class ApiServer : IDisposable
         showExplored = _settings.ShowExplored,
         heightAdjustedTerrain = _settings.HeightAdjustedTerrain,
         zoomPanelEnabled = _settings.ZoomPanelEnabled,
+        campaignMode = _settings.CampaignMode,
         zoomPanelScale = _settings.ZoomPanelScale,
         zoomPanelSize = _settings.ZoomPanelSize,
         zoomPanelCorner = _settings.ZoomPanelCorner,
@@ -559,6 +560,7 @@ public sealed class ApiServer : IDisposable
                 case "showExplored" when TryBool(p.Value, out var b): _settings.ShowExplored = b; applied.Add(p.Name); break;
                 case "heightAdjustedTerrain" when TryBool(p.Value, out var b): _settings.HeightAdjustedTerrain = b; applied.Add(p.Name); break;
                 case "zoomPanelEnabled" when TryBool(p.Value, out var b): _settings.ZoomPanelEnabled = b; applied.Add(p.Name); break;
+                case "campaignMode" when TryBool(p.Value, out var b): _settings.CampaignMode = b; applied.Add(p.Name); break;
                 case "zoomPanelScale" when TryFloat(p.Value, out var f): _settings.ZoomPanelScale = Math.Clamp(f, 0.03f, 2f); applied.Add(p.Name); break;
                 case "zoomPanelSize" when TryFloat(p.Value, out var f): _settings.ZoomPanelSize = Math.Clamp(f, 120f, 1200f); applied.Add(p.Name); break;
                 case "zoomPanelCorner" when p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is "TopLeft" or "TopRight" or "BottomLeft" or "BottomRight":

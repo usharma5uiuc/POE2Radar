@@ -28,6 +28,9 @@ public sealed class ZoneGuide
     /// <summary>Number of zones with known metadata (0 means the table failed to load).</summary>
     public int Count => _areas.Count;
 
+    /// <summary>All known area codes.</summary>
+    public IEnumerable<string> Codes => _areas.Keys;
+
     private static ZoneGuide LoadEmbedded()
     {
         var guide = new ZoneGuide();

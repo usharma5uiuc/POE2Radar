@@ -1538,6 +1538,8 @@ public sealed partial class RadarApp : IDisposable
             _navTargetsArea = (areaInstance, areaHash);
             OnAreaChanged(areaHash);
         }
+        // After OnAreaChanged, which clears the old zone's selection.
+        UpdateCampaign(areaInstance, areaHash, localPlayer, areaCode, player);
 
         // Auto-deselect entity targets the game has marked complete (e.g. a looted expedition):
         // they're already gone from the map + nav-target list, but the still-present (faded)

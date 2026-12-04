@@ -15,6 +15,19 @@ using POE2Radar.Research;
 Console.WriteLine("POE2Radar.Research");
 Console.WriteLine("==================");
 
+// --campaign-check <area> [visited,codes]: offline check of the campaign guide (no game needed).
+if (TryGetStrArg(args, "--campaign-check") is { } campArea)
+{
+    var guide = CampaignGuide.Shared;
+    var visited = new HashSet<string>((TryGetStrArg(args, "--visited") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries),
+        StringComparer.OrdinalIgnoreCase) { campArea };
+    Console.WriteLine($"main path: {guide.MainPath.Count} areas");
+    Console.WriteLine(guide.Next(campArea, visited) is { } n
+        ? $"{campArea} -> next {n.Target} ({ZoneGuide.Shared.FriendlyName(n.Target)}) via exit to {n.Hop} ({ZoneGuide.Shared.FriendlyName(n.Hop)})"
+        : $"{campArea}: no unvisited main-path area reachable through labelled exits");
+    return 0;
+}
+
 // --pid <N> forces attach to a specific process (needed when PoE1 + PoE2 run side by side, since both
 // match the candidate names and AttachToPoE would otherwise grab whichever it finds first).
 var pidArg = TryGetIntArg(args, "--pid");
