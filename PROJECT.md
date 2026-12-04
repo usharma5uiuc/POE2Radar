@@ -13,3 +13,7 @@ Key files: `src/POE2Radar.Core/MemoryReader.cs`, `Game/Poe2Live.cs` (reader), `s
 RadarApp.cs` (render loop `Run`/`Tick`, world loop `WorldTick`), `Overlay/OverlayWindow.cs` (present
 path), `Web/ApiServer.cs` (`/state`, settings, write guard), `Core/Pathfinding/*`,
 `Overlay/Navigation/*`.
+
+Handoff docs: `PROGRESS.md` (done/next), `CONTEXT.md` (decisions), `HANDOFF_FEATURES.md` (remaining features,
+ordered with estimates), `OFFSET_RECOVERY_PLAN.md` (stages 1-3 + OR error codes), `HANDOFF_RE.md` (Ghidra/MCP).
+Optimization spec: `..\POE2Radar_OPTIMIZATIONS.md`.

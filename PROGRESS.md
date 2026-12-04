@@ -1,5 +1,12 @@
 # PROGRESS (handoff)
 
+**Start here (2026-12-04):** next session finishes all remaining features from `HANDOFF_FEATURES.md`
+(offset health check, override file, recover button, `--recover-all`, height terrain, zoom panel, campaign
+guidance). Reverse-engineering setup and the Friday 2026-12-11 Ghidra session are in `HANDOFF_RE.md`.
+Since the table below: November-patch offsets (799382b), auto-reattach restored (6b5b871), quieter read-failure
+log (ff09496), ES 0x264 (53c292e), offset-recovery plan (a98d0fb). `main` == `optimizations`.
+
+
 Branch `optimizations` on `usharma5uiuc/POE2Radar`, pushed. Every commit builds with
 `dotnet build -c Release` at 0 warnings / 0 errors (upstream baseline a23cdb6 was also 0/0).
 All planned optimization items are done. Stopped 2026-12-02 at 92% weekly usage (Pro plan, resets
@@ -46,7 +53,7 @@ upstream v0.18.0 in the same map.
 2. Possible follow-up: device-lost recovery for the DComp path (neither renderer has it; add only if seen).
 3. Offset recovery from the overlay (health check, override file, recover button, OR error codes):
    see `OFFSET_RECOVERY_PLAN.md`. Planned, not started; pick up after the usage reset.
-Deferred by user: 5.2-5.5, offset health check / patch detection / `--recover-all`, entity-cache sweep,
+Now scheduled (see HANDOFF_FEATURES.md): 5.3-5.5, health check, `--recover-all`. Still deferred: entity-cache sweep,
 dead `FogBitmap`/`ExplorationTracker` code left in place.
 
 ## In-game test checklist (user, [L])

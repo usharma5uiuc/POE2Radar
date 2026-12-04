@@ -22,3 +22,12 @@ Decisions / gotchas:
 - Commits use a repo-local identity (`usharma5uiuc` + GitHub noreply email), not the user's real email.
 - Edits were made with Python scripts; the working tree is LF and git warns LF->CRLF (harmless).
 - [L] = needs a live PoE2 session: C2, C4, C1, 2.4, idle mode. See PROGRESS.md checklist.
+- 2026-12 state: game on the 2026-11 'Forbidden Rites' build; AreaInstance offsets taken from an MIT community fork
+  (`C:\Users\utkar\Downloads\POE2Radar.source.zip`) and confirmed attaching live; ES self-heal found 0x264.
+  That fork also contains memory-patching cheats (`Core/Cheats`, WriteProcessMemory) and SendInput: never port those.
+- User runs PoE2 as standard user `jtdok` via runas; the overlay/Research must run elevated to open the process.
+- Read-failure log: silent unless non-null failures average >= 50/s for a minute; drift hint after 3 such minutes.
+  Normal mapping churn is ~10-30/s incl. null reads (stale entity pointers), not drift.
+- C4 auto-reattach was removed then restored at the user's request (GetExitCodeProcess every ~500 ms).
+- Ghidra 12.1.4 + GhidraMCP 2.0 installed for static RE; see HANDOFF_RE.md. User rule: no Cheat Engine, no
+  debugger on the live game.
