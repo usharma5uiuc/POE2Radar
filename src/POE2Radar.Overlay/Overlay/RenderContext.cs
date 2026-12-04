@@ -231,4 +231,9 @@ public sealed record RenderContext(
     bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
     // Height-adjusted terrain (5.5): per-cell heights matching Terrain, and the player's Render.TerrainHeight.
     float[]? TerrainHeights = null,
-    float PlayerTerrainHeight = 0f);
+    float PlayerTerrainHeight = 0f,
+    // Zoom panel (5.3).
+    bool ZoomPanelEnabled = false,
+    float ZoomPanelScale = 0.25f,
+    float ZoomPanelSize = 360f,
+    string ZoomPanelCorner = "TopRight");

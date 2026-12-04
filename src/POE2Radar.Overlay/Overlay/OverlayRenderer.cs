@@ -129,6 +129,7 @@ public sealed class OverlayRenderer : IDisposable
                     DrawMap(rt, ctx);                      // terrain + dots + on-map path polylines
                 else
                     DrawPathsWorld(rt, ctx);               // ground waypoints + lines when the map is closed
+                if (ctx.ZoomPanelEnabled) DrawZoomPanel(rt, ctx);
 
                 // The navigation-menu widget is ALWAYS interactive in-game (map open or not). It
                 // (re)builds _legendRowRects, so it must run last; nothing else touches those rects now.
@@ -1007,6 +1008,31 @@ public sealed class OverlayRenderer : IDisposable
             ctx.WindowWidth  * 0.5f + ctx.Map.ShiftX + ctx.OffsetX,
             ctx.WindowHeight * 0.5f + ctx.Map.ShiftY - 20f + ctx.OffsetY);
         var scale = ctx.Map.Zoom * (ctx.WindowHeight / 677f) * ctx.ScaleMul;
+        DrawMapContent(rt, ctx, center, scale);
+    }
+
+    /// <summary>Zoom panel (5.3): the same map content around the player at the panel's own scale, clipped to a
+    /// square in the chosen corner. Read-only stand-in for camera zoom; works with the game map closed.</summary>
+    private void DrawZoomPanel(ID2D1RenderTarget rt, RenderContext ctx)
+    {
+        var size = Math.Clamp(ctx.ZoomPanelSize, 120f, Math.Min(ctx.WindowWidth, ctx.WindowHeight) - 20f);
+        const float margin = 10f;
+        var left = ctx.ZoomPanelCorner.EndsWith("Left", StringComparison.Ordinal) ? margin : ctx.WindowWidth - size - margin;
+        var top = ctx.ZoomPanelCorner.StartsWith("Top", StringComparison.Ordinal) ? margin + 40f : ctx.WindowHeight - size - margin;
+        var rect = new Vortice.RawRectF(left, top, left + size, top + size);
+        rt.FillRectangle(rect, _bPanel!);
+        rt.PushAxisAlignedClip(rect, AntialiasMode.Aliased);
+        try
+        {
+            var center = new NumVec2(left + size / 2f, top + size / 2f);
+            DrawMapContent(rt, ctx, center, ctx.ZoomPanelScale * (ctx.WindowHeight / 677f) * ctx.ScaleMul);
+        }
+        finally { rt.PopAxisAlignedClip(); }
+        rt.DrawRectangle(rect, _bText!, 1f);
+    }
+
+    private void DrawMapContent(ID2D1RenderTarget rt, RenderContext ctx, NumVec2 center, float scale)
+    {
         var player = ctx.PlayerGrid;
 
         // Terrain bitmap, projected via the same affine grid→screen transform.

@@ -31,6 +31,12 @@ public sealed class RadarSettings
     public bool ShowExplored { get; set; } = false;
     // Shift terrain cells by tile height so hilly maps line up with the game map (5.5). Off until confirmed live.
     public bool HeightAdjustedTerrain { get; set; } = false;
+    // Zoom panel (5.3): a separate radar panel around the player at its own scale, drawn with the map open or
+    // closed. Read-only stand-in for camera zoom. PageUp/PageDown change the scale while PoE2 is focused.
+    public bool ZoomPanelEnabled { get; set; } = false;
+    public float ZoomPanelScale { get; set; } = 0.25f;   // like the map zoom: smaller = more area
+    public float ZoomPanelSize { get; set; } = 360f;     // panel side in pixels
+    public string ZoomPanelCorner { get; set; } = "TopRight"; // TopLeft/TopRight/BottomLeft/BottomRight
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.
     public bool ShowPlayerBlip { get; set; } = true;
 

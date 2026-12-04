@@ -495,6 +495,10 @@ public sealed class ApiServer : IDisposable
         showTerrain = _settings.ShowTerrain,
         showExplored = _settings.ShowExplored,
         heightAdjustedTerrain = _settings.HeightAdjustedTerrain,
+        zoomPanelEnabled = _settings.ZoomPanelEnabled,
+        zoomPanelScale = _settings.ZoomPanelScale,
+        zoomPanelSize = _settings.ZoomPanelSize,
+        zoomPanelCorner = _settings.ZoomPanelCorner,
         showPlayerBlip = _settings.ShowPlayerBlip,
         fpsCap = _settings.FpsCap,
         hpBarNormal = _settings.HpBarNormal,
@@ -554,6 +558,11 @@ public sealed class ApiServer : IDisposable
                 case "showTerrain" when TryBool(p.Value, out var b): _settings.ShowTerrain = b; applied.Add(p.Name); break;
                 case "showExplored" when TryBool(p.Value, out var b): _settings.ShowExplored = b; applied.Add(p.Name); break;
                 case "heightAdjustedTerrain" when TryBool(p.Value, out var b): _settings.HeightAdjustedTerrain = b; applied.Add(p.Name); break;
+                case "zoomPanelEnabled" when TryBool(p.Value, out var b): _settings.ZoomPanelEnabled = b; applied.Add(p.Name); break;
+                case "zoomPanelScale" when TryFloat(p.Value, out var f): _settings.ZoomPanelScale = Math.Clamp(f, 0.03f, 2f); applied.Add(p.Name); break;
+                case "zoomPanelSize" when TryFloat(p.Value, out var f): _settings.ZoomPanelSize = Math.Clamp(f, 120f, 1200f); applied.Add(p.Name); break;
+                case "zoomPanelCorner" when p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is "TopLeft" or "TopRight" or "BottomLeft" or "BottomRight":
+                    _settings.ZoomPanelCorner = p.Value.GetString()!; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
                 case "drawAllLandmarkPaths" when TryBool(p.Value, out var b): _settings.DrawAllLandmarkPaths = b; applied.Add(p.Name); break;
                 case "atlasDrawAll" when TryBool(p.Value, out var b): _settings.AtlasDrawAll = b; applied.Add(p.Name); break;

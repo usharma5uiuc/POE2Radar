@@ -225,6 +225,7 @@ public sealed partial class RadarApp : IDisposable
     private volatile bool _shutdown;
 
     private DateTime _nextPathKeyAt = DateTime.MinValue;
+    private DateTime _nextZoomKeyAt = DateTime.MinValue;
     private DateTime _nextBrowserAt = DateTime.MinValue;
     // Local-player vitals % (dashboard display only). Written by the world tick, read by the render loop.
     private volatile float _hpPct = 100f, _manaPct = 100f, _esPct = 100f;
@@ -1306,6 +1307,10 @@ public sealed partial class RadarApp : IDisposable
             Terrain: terrain,
             TerrainHeights: worldFresh ? snap.TerrainHeights : null,
             PlayerTerrainHeight: snap.PlayerTerrainHeight,
+            ZoomPanelEnabled: _settings.ZoomPanelEnabled,
+            ZoomPanelScale: _settings.ZoomPanelScale,
+            ZoomPanelSize: _settings.ZoomPanelSize,
+            ZoomPanelCorner: _settings.ZoomPanelCorner,
             ScaleMul: _settings.ScaleMul,
             OffsetX: _settings.OffX,
             OffsetY: _settings.OffY,
@@ -1813,6 +1818,15 @@ public sealed partial class RadarApp : IDisposable
                 ClearPathTargets();
                 _nextPathKeyAt = DateTime.UtcNow.AddMilliseconds(300);
             }
+        }
+
+        // Zoom panel scale: PageUp = zoom in, PageDown = zoom out (only while PoE2 is focused and the panel is on).
+        if (_settings.ZoomPanelEnabled && DateTime.UtcNow >= _nextZoomKeyAt && _gameHwnd != 0 && GetForegroundWindow() == _gameHwnd
+            && (Down(0x21) || Down(0x22)))
+        {
+            _settings.ZoomPanelScale = Math.Clamp(_settings.ZoomPanelScale * (Down(0x21) ? 1.25f : 0.8f), 0.03f, 2f);
+            _settings.Save();
+            _nextZoomKeyAt = DateTime.UtcNow.AddMilliseconds(150);
         }
 
         // Atlas tile inspector: F10 = dump the tile under the cursor (map/content/biome/flags) as an

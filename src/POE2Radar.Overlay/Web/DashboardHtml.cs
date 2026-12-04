@@ -556,6 +556,13 @@ internal static class DashboardHtml
               <label class="sw"><input type="checkbox" data-set="useCuratedLandmarks"><span class="track"></span><span class="knob"></span></label></div>
             <div class="row"><div class="rl">Overlay FPS cap<small>lower = less load on the game; 60 is smooth for a radar (15&ndash;360)</small></div>
               <input class="numin" type="number" step="1" min="15" max="360" data-set="fpsCap"></div>
+            <div class="row"><div class="rl">Zoom panel<small>separate radar panel around you; PageUp / PageDown zoom while in game</small></div>
+              <label class="sw"><input type="checkbox" data-set="zoomPanelEnabled"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Zoom panel scale / size<small>scale 0.03&ndash;2 (smaller shows more), size in pixels</small></div>
+              <span><input class="numin" type="number" step="0.05" min="0.03" max="2" data-set="zoomPanelScale">
+              <input class="numin" type="number" step="20" min="120" max="1200" data-set="zoomPanelSize"></span></div>
+            <div class="row"><div class="rl">Zoom panel corner</div>
+              <select data-set="zoomPanelCorner"><option>TopRight</option><option>TopLeft</option><option>BottomRight</option><option>BottomLeft</option></select></div>
           </div>
           <div class="card">
             <h3>Monster HP Bars <span class="tag">&middot; by rarity</span></h3>
