@@ -32,6 +32,10 @@ internal static class RecoveryVerify
         if (!live.TryResolve(out var igs, out var ai, out var lp))
         { Console.WriteLine("Chain does not resolve — run --recover first."); return 1; }
 
+        Console.WriteLine("\n=== Offset health (committed offsets) ===");
+        foreach (var f in OffsetHealth.Check(reader, slot))
+            Console.WriteLine($"  {(f.Ok ? "PASS " : "DRIFT")} {f.Family,-10} {f.Detail}");
+
         Console.WriteLine("\n=== STAGE 3: field re-validation ===\n");
         Console.WriteLine($"InGameState 0x{igs:X}  AreaInstance 0x{ai:X}  LocalPlayer 0x{lp:X}\n");
 

@@ -24,24 +24,20 @@ internal static class Recovery
     private static nint Ptr(MemoryReader reader, nint addr)
         => reader.TryReadStruct<nint>(addr, out var p) && Plausible(p) ? p : 0;
 
-    public static int Run(ProcessHandle process, MemoryReader reader, bool deep)
+    /// <summary>Relaxed-scan GameState roots: slots whose target holds ~12 live state pointers. Site = code address
+    /// of one matching cmp instruction (used to propose a new pattern).</summary>
+    internal static List<(nint Slot, nint Gs, int Valid, nint Site)> Roots(ProcessHandle process, MemoryReader reader, out int relaxedCount)
     {
-        Console.WriteLine("\n=== CHAIN RECOVERY ===\n");
-
-        var sections = AobScanner.ReadExecutableSections(process, reader);
-        var slots = new List<nint>();
-        foreach (var (secBase, bytes) in sections)
+        var sites = new Dictionary<nint, nint>();
+        foreach (var (secBase, bytes) in AobScanner.ReadExecutableSections(process, reader))
             foreach (var off in AobScanner.FindPattern(bytes, CmpRipRbp))
             {
                 var slot = AobScanner.ResolveRipRelative(secBase, off, 3, 7, bytes);
-                if (Plausible(slot)) slots.Add(slot);
+                if (Plausible(slot)) sites.TryAdd(slot, secBase + off);
             }
-        slots = slots.Distinct().ToList();
-        Console.WriteLine($"Relaxed 'cmp [rip+rel32], rbp' matches: {slots.Count} distinct slots");
-
-        // Structural GameState filter: States[] at +0x48 should hold ~12 distinct heap pointers.
-        var roots = new List<(nint Slot, nint Gs, int Valid)>();
-        foreach (var slot in slots)
+        relaxedCount = sites.Count;
+        var roots = new List<(nint, nint, int, nint)>();
+        foreach (var (slot, site) in sites)
         {
             var gs = Ptr(reader, slot);
             if (!Plausible(gs)) continue;
@@ -51,8 +47,64 @@ internal static class Recovery
                 var p = Ptr(reader, gs + Poe2.GameState.States + i * Poe2.GameState.StateSlotStride);
                 if (Plausible(p)) seen.Add(p);
             }
-            if (seen.Count >= 6) roots.Add((slot, gs, seen.Count));
+            if (seen.Count >= 6) roots.Add((slot, gs, seen.Count, site));
         }
+        return roots;
+    }
+
+    /// <summary>Brute-force InGameState -> AreaInstance -> LocalPlayer from the given roots.</summary>
+    internal static (nint Slot, string Src, int AiOff, int LpOff, nint Ai, string Meta, byte[] AiBlock)? BruteForce(
+        MemoryReader reader, IEnumerable<(nint Slot, nint Gs, int Valid, nint Site)> roots)
+    {
+        foreach (var r in roots)
+        {
+            var igsList = new List<(string Src, nint Ptr)>();
+            var vec = Ptr(reader, r.Gs + Poe2.GameState.CurrentStatePtr);
+            if (Plausible(vec))
+            {
+                var f = Ptr(reader, vec);
+                if (Plausible(f)) igsList.Add(("CurrentStateVec[0]", f));
+            }
+            for (var i = 0; i < Poe2.GameState.StateSlotCount; i++)
+            {
+                var p = Ptr(reader, r.Gs + Poe2.GameState.States + i * Poe2.GameState.StateSlotStride);
+                if (Plausible(p)) igsList.Add(($"States[{i}]", p));
+            }
+
+            foreach (var (src, igs) in igsList.DistinctBy(x => x.Ptr))
+            {
+                var igsBlock = new byte[0x800];
+                if (reader.TryReadBytes(igs, igsBlock) <= 0) continue;
+                for (var aiOff = 0; aiOff + 8 <= igsBlock.Length; aiOff += 8)
+                {
+                    var ai = (nint)BitConverter.ToInt64(igsBlock, aiOff);
+                    if (!Plausible(ai)) continue;
+                    var aiBlock = new byte[0xA00];
+                    if (reader.TryReadBytes(ai, aiBlock) <= 0) continue;
+                    for (var lpOff = 0; lpOff + 8 <= aiBlock.Length; lpOff += 8)
+                    {
+                        var lp = (nint)BitConverter.ToInt64(aiBlock, lpOff);
+                        if (!Plausible(lp)) continue;
+                        // Entity shape: Details @+0x08 and ComponentList @+0x10 both heap pointers.
+                        var details = Ptr(reader, lp + Poe2.Entity.EntityDetailsPtr);
+                        if (!Plausible(details)) continue;
+                        if (!Plausible(Ptr(reader, lp + Poe2.Entity.ComponentList))) continue;
+                        var meta = OffsetHealth.ReadStdWString(reader, details + Poe2.EntityDetails.Name);
+                        if (!meta.StartsWith("Metadata/Characters/", StringComparison.Ordinal)) continue;
+                        return (r.Slot, src, aiOff, lpOff, ai, meta, aiBlock);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    public static int Run(ProcessHandle process, MemoryReader reader, bool deep)
+    {
+        Console.WriteLine("\n=== CHAIN RECOVERY ===\n");
+
+        var roots = Roots(process, reader, out var relaxedCount);
+        Console.WriteLine($"Relaxed 'cmp [rip+rel32], rbp' matches: {relaxedCount} distinct slots");
         Console.WriteLine($"Slots passing GameState structural check: {roots.Count}");
         foreach (var r in roots)
             Console.WriteLine($"  slot 0x{r.Slot:X16} -> GameState 0x{r.Gs:X16}  ({r.Valid} live states)");
@@ -84,56 +136,14 @@ internal static class Recovery
 
         // Stage 2 — brute-force the three hops.
         Console.WriteLine("\n--- Stage 2: brute-force InGameState -> AreaInstance -> LocalPlayer ---");
-        foreach (var r in roots)
+        if (BruteForce(reader, roots) is { } hit)
         {
-            var igsList = new List<(string Src, nint Ptr)>();
-            var vec = Ptr(reader, r.Gs + Poe2.GameState.CurrentStatePtr);
-            if (Plausible(vec))
-            {
-                var f = Ptr(reader, vec);
-                if (Plausible(f)) igsList.Add(("CurrentStateVec[0]", f));
-            }
-            for (var i = 0; i < Poe2.GameState.StateSlotCount; i++)
-            {
-                var p = Ptr(reader, r.Gs + Poe2.GameState.States + i * Poe2.GameState.StateSlotStride);
-                if (Plausible(p)) igsList.Add(($"States[{i}]", p));
-            }
-
-            foreach (var (src, igs) in igsList.DistinctBy(x => x.Ptr))
-            {
-                var igsBlock = new byte[0x800];
-                if (reader.TryReadBytes(igs, igsBlock) <= 0) continue;
-
-                for (var aiOff = 0; aiOff + 8 <= igsBlock.Length; aiOff += 8)
-                {
-                    var ai = (nint)BitConverter.ToInt64(igsBlock, aiOff);
-                    if (!Plausible(ai)) continue;
-
-                    var aiBlock = new byte[0xA00];
-                    if (reader.TryReadBytes(ai, aiBlock) <= 0) continue;
-
-                    for (var lpOff = 0; lpOff + 8 <= aiBlock.Length; lpOff += 8)
-                    {
-                        var lp = (nint)BitConverter.ToInt64(aiBlock, lpOff);
-                        if (!Plausible(lp)) continue;
-                        // Entity shape: Details @+0x08 and ComponentList @+0x10 both heap pointers.
-                        var details = Ptr(reader, lp + Poe2.Entity.EntityDetailsPtr);
-                        if (!Plausible(details)) continue;
-                        if (!Plausible(Ptr(reader, lp + Poe2.Entity.ComponentList))) continue;
-
-                        var meta = ReadStdWString(reader, details + Poe2.EntityDetails.Name);
-                        if (!meta.StartsWith("Metadata/Characters/", StringComparison.Ordinal)) continue;
-
-                        Console.WriteLine($"  HIT  slot 0x{r.Slot:X16}  via {src}");
-                        Console.WriteLine($"      InGameState.AreaInstanceData = 0x{aiOff:X3}   (committed 0x{Poe2.InGameState.AreaInstanceData:X3})");
-                        Console.WriteLine($"      AreaInstance.LocalPlayer     = 0x{lpOff:X3}   (committed 0x{Poe2.AreaInstance.LocalPlayer:X3})");
-                        Console.WriteLine($"      InGameState 0x{igs:X16}  AreaInstance 0x{ai:X16}  LocalPlayer 0x{lp:X16}");
-                        Console.WriteLine($"      metadata: {meta}");
-                        DumpAreaInstanceCandidates(reader, aiBlock, lpOff);
-                        return 0;
-                    }
-                }
-            }
+            Console.WriteLine($"  HIT  slot 0x{hit.Slot:X16}  via {hit.Src}");
+            Console.WriteLine($"      InGameState.AreaInstanceData = 0x{hit.AiOff:X3}   (committed 0x{Poe2.InGameState.AreaInstanceData:X3})");
+            Console.WriteLine($"      AreaInstance.LocalPlayer     = 0x{hit.LpOff:X3}   (committed 0x{Poe2.AreaInstance.LocalPlayer:X3})");
+            Console.WriteLine($"      AreaInstance 0x{hit.Ai:X16}  metadata: {hit.Meta}");
+            DumpAreaInstanceCandidates(reader, hit.AiBlock, hit.LpOff);
+            return 0;
         }
 
         Console.WriteLine("  no LocalPlayer-shaped entity found under any candidate.");
@@ -168,11 +178,4 @@ internal static class Recovery
         }
     }
 
-    private static string ReadStdWString(MemoryReader reader, nint addr)
-    {
-        if (!reader.TryReadStruct<int>(addr + 0x10, out var len) || len <= 0 || len > 1024) return string.Empty;
-        if (len < 8) return reader.ReadStringUtf16(addr, len);
-        var ptr = Ptr(reader, addr);
-        return ptr == 0 ? string.Empty : reader.ReadStringUtf16(ptr, len);
-    }
 }
