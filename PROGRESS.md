@@ -1,12 +1,13 @@
 # PROGRESS (handoff)
 
 **Start here (2026-12-04, final):** every item in `HANDOFF_FEATURES.md` is DONE and pushed (`main` ==
-`optimizations` == baae094): 00fccf3 health check + OR codes; 81ae1f5 override file; d26f9c0 Research
+`optimizations`): 00fccf3 health check + OR codes; 81ae1f5 override file; d26f9c0 Research
 `--recover-all`; 74f1432 Recover/Map check backend + publish ships `publish\research\`; ddd9ad7 Control
 Center tab; 3fa394f height-adjusted terrain (5.5); 00a0028 zoom panel (5.3); 72b07d4 campaign guidance (5.4);
-baae094 flask-comment cleanup. Device-lost recovery for DComp skipped (add only if a blank overlay is seen
-after a driver reset). `publish\` rebuilt with `publish.ps1 main` (config kept). Everything since the
-optimization table is [L]: next step is the user running the checklist below (items 18-24 are new).
+0ccc714 campaign exits matched on every raw label (Keth's stairs); baae094 flask-comment cleanup; f3fef72
+GPU device-loss recovery for both renderers (offline recreate check passed). `publish\` rebuilt with
+`publish.ps1 main` (config kept). Nothing code-side is left; everything since the optimization table is [L]:
+next step is the user running the checklist below (items 18-25 are new).
 Reverse-engineering setup and the Friday 2026-12-11 Ghidra session are in `HANDOFF_RE.md`.
 
 Older note: next session finishes all remaining features from `HANDOFF_FEATURES.md`
@@ -59,11 +60,9 @@ upstream v0.18.0 in the same map.
 
 ## Next
 1. User runs the in-game checklist below and reports failures.
-2. Possible follow-up: device-lost recovery for the DComp path (neither renderer has it; add only if seen).
-3. Offset recovery from the overlay (health check, override file, recover button, OR error codes):
-   see `OFFSET_RECOVERY_PLAN.md`. Planned, not started; pick up after the usage reset.
-Now scheduled (see HANDOFF_FEATURES.md): 5.3-5.5, health check, `--recover-all`. Still deferred: entity-cache sweep,
-dead `FogBitmap`/`ExplorationTracker` code left in place.
+2. Deferred by the spec until live numbers justify it: entity-cache sweep (section 4 of the optimization spec;
+   measure cache size over a long map session first). `FogBitmap`/`ExplorationTracker` are no longer dead:
+   5.2 Show explored uses them.
 
 ## In-game test checklist (user, [L])
 1. Start overlay with PoE2 running. Console shows "Renderer: DirectComposition"; no "Auto-flask"; F8 does nothing; no keys sent.
@@ -102,3 +101,6 @@ dead `FogBitmap`/`ExplorationTracker` code left in place.
     Hub steps (town, waypoint, ship) give a "no unvisited main-path area reachable" status by design.
     `config\campaign_progress.json` gains the area per league/character.
 24. Recover offsets with a deliberately bad override applied: the next health check rolls it back (OR-070).
+25. Device loss (optional): with the overlay drawing, press Win+Ctrl+Shift+B (graphics driver reset). Console
+    prints "Renderer: GPU device lost ..." then "Renderer: device recreated."; the overlay comes back
+    without a restart. In Keth (Act 2), campaign mode should select a stairs exit to The Lost City.
