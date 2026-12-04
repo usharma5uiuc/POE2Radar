@@ -25,6 +25,9 @@ if (TryGetStrArg(args, "--campaign-check") is { } campArea)
     Console.WriteLine(guide.Next(campArea, visited) is { } n
         ? $"{campArea} -> next {n.Target} ({ZoneGuide.Shared.FriendlyName(n.Target)}) via exit to {n.Hop} ({ZoneGuide.Shared.FriendlyName(n.Hop)})"
         : $"{campArea}: no unvisited main-path area reachable through labelled exits");
+    // --tile <tile path>: would a landmark on that tile be picked as the exit to the hop?
+    if (TryGetStrArg(args, "--tile") is { } tile && guide.Next(campArea, visited) is { } nt)
+        Console.WriteLine($"tile {tile}: {(guide.IsExitTo(campArea, tile, nt.Hop) ? "is" : "is NOT")} an exit to {nt.Hop}");
     return 0;
 }
 

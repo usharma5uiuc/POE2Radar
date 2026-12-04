@@ -17,6 +17,7 @@ public sealed class CampaignGuide
     private readonly Dictionary<string, string> _aliases = new(StringComparer.OrdinalIgnoreCase); // label -> code
     private readonly List<(string Norm, string Code)> _names = [];                               // normalized area name -> code
     private readonly Dictionary<string, HashSet<string>> _graph = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<(string Tile, string Code)>> _exits = new(StringComparer.OrdinalIgnoreCase); // area -> tile file -> dest
 
     public static CampaignGuide Shared { get; } = Load();
 
@@ -43,6 +44,18 @@ public sealed class CampaignGuide
             codes.Add(code);
         }
         return codes;
+    }
+
+    /// <summary>True when a tile in <paramref name="area"/> is a labelled exit to <paramref name="dest"/>. Uses every raw
+    /// label for the tile file, so a tile file with two labels (Keth's stairs: "The Lost City" and "Looted Vault")
+    /// counts for both, where the overlay's curated label shows only one.</summary>
+    public bool IsExitTo(string area, string tilePath, string dest)
+    {
+        if (!_exits.TryGetValue(area, out var list)) return false;
+        foreach (var (tile, code) in list)
+            if (string.Equals(code, dest, StringComparison.OrdinalIgnoreCase) && tilePath.Contains(tile, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
     }
 
     /// <summary>Next unvisited main-path area reachable from <paramref name="current"/> and the first hop toward
@@ -98,8 +111,11 @@ public sealed class CampaignGuide
                     foreach (var d in g.Destinations(tile.Value.GetString() ?? ""))
                     {
                         var area = areaProp.Name;
-                        if (!string.Equals(d, area, StringComparison.OrdinalIgnoreCase))
-                            (g._graph.TryGetValue(area, out var set) ? set : g._graph[area] = new(StringComparer.OrdinalIgnoreCase)).Add(d);
+                        if (string.Equals(d, area, StringComparison.OrdinalIgnoreCase)) continue;
+                        (g._graph.TryGetValue(area, out var set) ? set : g._graph[area] = new(StringComparer.OrdinalIgnoreCase)).Add(d);
+                        // Same key cleanup as CustomLandmarkData ("x.tdtx:4-y:2" -> "x.tdt").
+                        var tileKey = tile.Name.Split(':')[0].Replace(".tdtx", ".tdt");
+                        (g._exits.TryGetValue(area, out var ex) ? ex : g._exits[area] = []).Add((tileKey, d));
                     }
         }
         catch (Exception ex) { Console.Error.WriteLine($"CampaignGuide load failed: {ex.Message}"); }

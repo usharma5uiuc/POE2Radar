@@ -46,7 +46,9 @@ public sealed partial class RadarApp
         // to the same area mislead in practice.
         Poe2Live.Landmark? best = null;
         foreach (var lm in _landmarks)
-            if (lm.CuratedName is { } label && CampaignGuide.Shared.Destinations(label).Contains(next.Hop, StringComparer.OrdinalIgnoreCase)
+            // Raw exit data first (handles tiles with two labels), then the curated label (covers user-added labels).
+            if ((CampaignGuide.Shared.IsExitTo(areaCode, lm.Path, next.Hop)
+                 || lm.CuratedName is { } label && CampaignGuide.Shared.Destinations(label).Contains(next.Hop, StringComparer.OrdinalIgnoreCase))
                 && (best is null || NumVec2.DistanceSquared(lm.Center, player) < NumVec2.DistanceSquared(best.Value.Center, player)))
                 best = lm;
         if (best is not { } exit)
