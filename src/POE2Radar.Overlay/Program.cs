@@ -1,5 +1,8 @@
 using POE2Radar.Core;
+using POE2Radar.Core.Game;
 using POE2Radar.Overlay;
+
+LogTee.Install();
 
 Console.WriteLine("POE2Radar — map/radar overlay");
 Console.WriteLine("=============================");
@@ -13,13 +16,17 @@ for (var first = true; !userQuit; first = false)
 {
     ProcessHandle? attached;
     try { attached = ProcessHandle.AttachToPoE(); }
-    catch (System.ComponentModel.Win32Exception ex) { Console.Error.WriteLine(ex.Message); return 3; }
+    catch (System.ComponentModel.Win32Exception ex)
+    {
+        Console.Error.WriteLine(ex.NativeErrorCode == 5 ? OrCodes.Line("OR-002", ex.Message) : ex.Message);
+        return 3;
+    }
     using var process = attached;
     if (process is null)
     {
         if (first)
         {
-            Console.Error.WriteLine($"PoE2 not running. Looked for: {string.Join(", ", ProcessHandle.DefaultProcessNames.Select(n => n + ".exe"))}.");
+            Console.Error.WriteLine(OrCodes.Line("OR-001", $"PoE2 not running. Looked for: {string.Join(", ", ProcessHandle.DefaultProcessNames.Select(n => n + ".exe"))}."));
             return 1;
         }
         Thread.Sleep(2000);

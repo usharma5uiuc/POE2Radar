@@ -16,11 +16,12 @@ namespace POE2Radar.Overlay;
 /// live); the heavier entity/terrain walk runs at ~30 Hz. Projection scale/offset are tweakable live
 /// via hotkeys for calibration.
 /// </summary>
-public sealed class RadarApp : IDisposable
+public sealed partial class RadarApp : IDisposable
 {
     private const int WorldHz = 30;
 
     private readonly ProcessHandle _process;
+    private readonly nint _gameStateSlot;
     // Three INDEPENDENT reader stacks over the one shared ProcessHandle (ReadProcessMemory is itself
     // concurrency-safe; the per-instance buffers + caches in MemoryReader/Poe2Live are NOT). Each thread
     // owns its own so nothing mutable is shared: _live = world thread (entity/terrain/landmark walk),
@@ -323,19 +324,24 @@ public sealed class RadarApp : IDisposable
         if (now - _failWindowStart < 60_000) return;
         var rate = (real - _failWindowBase) * 1000.0 / (now - _failWindowStart);
         _failWindowStart = now; _failWindowBase = real;
+        _lastFailRate = (float)rate;
+        _lastFailStatuses = string.Join(", ", _failStatuses.Select(st => MemoryReader.DescribeStatus(st).Split(':')[0]));
         if (rate < HotFailPerSec) { _failHotWindows = 0; _failStatuses.Clear(); return; }
 
         var names = string.Join(", ", _failStatuses.Select(s => MemoryReader.DescribeStatus(s).Split(':')[0]));
         _failStatuses.Clear();
         Console.WriteLine($"Read failures high: {rate:F0}/s over the last minute ({names}).");
         if (++_failHotWindows == 3)
-            Console.WriteLine("  High for 3 minutes in a row: an offset has likely drifted. Run POE2Radar.Research " +
-                "--verify-fields (and --recover first if the chain itself fails).");
+        {
+            Console.WriteLine(OrCodes.Line("OR-060", "Read failures high for 3 minutes in a row: an offset has likely drifted."));
+            RunHealthCheckAsync(loud: true);
+        }
     }
 
     public RadarApp(ProcessHandle process, MemoryReader reader, nint gameStateSlot)
     {
         _process = process;
+        _gameStateSlot = gameStateSlot;
         _reader = reader;
         _settings = RadarSettings.Load();
         Console.WriteLine($"Settings: {RadarSettings.FilePath}");
@@ -611,6 +617,7 @@ public sealed class RadarApp : IDisposable
         _api = new ApiServer(() => _state, _settings, GetNavSelection, ToggleNavTarget, ClearNavSelection,
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
                              SetAtlasHighlight, VersionJson, _settings.ApiPort);
+        _api.ControlHandler = HandleControl;
         try { _api.Start(); Console.WriteLine($"API on http://localhost:{_settings.ApiPort} (dashboard at /)"); }
         catch (Exception ex) { Console.Error.WriteLine($"API server disabled: {ex.Message}"); }
         Console.WriteLine("Hotkeys: F6=add nearest path target  F7=clear path targets  "
@@ -658,6 +665,7 @@ public sealed class RadarApp : IDisposable
     public void Run()
     {
         _gameHwnd = OverlayNative.FindWindowForProcess(_process.ProcessId);
+        RunHealthCheckAsync(loud: Bootstrap.PatchedFrom is not null);
         // The heavy world-rate walk runs on its OWN thread (Phase 3); the render loop below only does
         // fast per-frame reads + draw, so a slow world pass (big pack, zone load) never hitches frames.
         _worldThread = new Thread(WorldLoop) { IsBackground = true, Name = "POE2Radar.World" };

@@ -292,6 +292,10 @@ public sealed class Poe2Live
     private bool _esOffKnown = true;
     private bool _vitalOffsetsResolved;
 
+    /// <summary>Vital-offset self-heal result for the health check: null until a Life component was seen.</summary>
+    public (int Health, int EnergyShield, bool EsKnown)? VitalOffsets
+        => _vitalOffsetsResolved ? (_healthOff, _esOff, _esOffKnown) : null;
+
     // Stricter than VitalStruct.LooksValid: ReservedFraction is reservation in basis-points, so a real
     // pool keeps it in [0, 10000]. The Life component is littered with decoy structs that pass the
     // loose check but carry out-of-range/garbage ReservedFraction — this filters most of them out.

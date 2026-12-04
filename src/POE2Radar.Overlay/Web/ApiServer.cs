@@ -459,10 +459,25 @@ public sealed class ApiServer : IDisposable
             }
 
             default:
-                Write(ctx, 404, JsonSerializer.Serialize(new { error = "not found", path }, Json));
+            {
+                // Control Center routes live in RadarApp (offset health, flags, log, recovery). Writes are
+                // loopback-gated here like every other POST.
+                var method = ctx.Request.HttpMethod;
+                if (method == "POST" && !IsLoopbackHost(ctx.Request))
+                {
+                    Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json));
+                    break;
+                }
+                var result = ControlHandler?.Invoke(path, method, method == "POST" ? ReadBody(ctx) : "");
+                if (result is null) Write(ctx, 404, JsonSerializer.Serialize(new { error = "not found", path }, Json));
+                else Write(ctx, 200, JsonSerializer.Serialize(result, Json));
                 break;
+            }
         }
     }
+
+    /// <summary>Handler for routes not listed above: (path, method, body) -> JSON object, or null for 404.</summary>
+    public Func<string, string, string, object?>? ControlHandler { get; set; }
 
     /// <summary>
     /// The settings the dashboard may read AND write. Covers radar/visual options. All writes are loopback-Host-gated (see Handle), so a

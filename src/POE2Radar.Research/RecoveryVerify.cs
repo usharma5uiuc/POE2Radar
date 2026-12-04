@@ -20,9 +20,6 @@ internal static class RecoveryVerify
     private static nint Ptr(MemoryReader r, nint addr)
         => r.TryReadStruct<nint>(addr, out var p) && Plausible(p) ? p : 0;
 
-    private static bool AsciiCode(string s)
-        => s.Length is >= 3 and <= 40 && s.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z' or '_' or '-');
-
     private static bool Printable(string s)
         => s.Length is >= 4 and <= 48 && s.All(c => c is >= ' ' and <= '~');
 
@@ -48,7 +45,7 @@ internal static class RecoveryVerify
             var str = Ptr(reader, info);
             if (str == 0) continue;
             var code = reader.ReadStringUtf16(str, 40);
-            if (!AsciiCode(code)) continue;
+            if (!OffsetHealth.AsciiCode(code)) continue;
             // Name follows the code's NUL terminator.
             var name = reader.ReadStringUtf16(str + (code.Length + 1) * 2, 60);
             areaHits.Add(off);
@@ -112,7 +109,7 @@ internal static class RecoveryVerify
             if (head == 0) continue;
             if (!reader.TryReadStruct<int>(ai + off + 8, out var size)) continue;
             if (size is < 1 or > 100000) continue;
-            var sample = SampleEntityMetadata(reader, head);
+            var sample = OffsetHealth.SampleEntityMetadata(reader, head);
             if (sample.Length == 0) continue;
             var mark = off == Poe2.AreaInstance.AwakeEntities ? "   <= committed Awake"
                      : off == Poe2.AreaInstance.SleepingEntities ? "   <= committed Sleeping" : "";
@@ -196,38 +193,6 @@ internal static class RecoveryVerify
 
         Console.WriteLine();
         return 0;
-    }
-
-    /// <summary>
-    /// Walk a few std::map nodes from the head and return the first entity metadata path found.
-    /// Node layout: Left/Parent/Right, then Data{Key,Value} at +0x20 — Value is the Entity ptr.
-    /// </summary>
-    private static string SampleEntityMetadata(MemoryReader reader, nint head)
-    {
-        var node = Ptr(reader, head + Poe2.StdMapNode.Parent);
-        for (var i = 0; i < 24 && node != 0; i++)
-        {
-            var ent = Ptr(reader, node + 0x28);
-            if (ent != 0)
-            {
-                var details = Ptr(reader, ent + Poe2.Entity.EntityDetailsPtr);
-                if (details != 0)
-                {
-                    var meta = ReadStdWString(reader, details + Poe2.EntityDetails.Name);
-                    if (meta.StartsWith("Metadata/", StringComparison.Ordinal)) return meta;
-                }
-            }
-            node = Ptr(reader, node + Poe2.StdMapNode.Left);
-        }
-        return string.Empty;
-    }
-
-    private static string ReadStdWString(MemoryReader reader, nint addr)
-    {
-        if (!reader.TryReadStruct<int>(addr + 0x10, out var len) || len <= 0 || len > 1024) return string.Empty;
-        if (len < 8) return reader.ReadStringUtf16(addr, len);
-        var ptr = Ptr(reader, addr);
-        return ptr == 0 ? string.Empty : reader.ReadStringUtf16(ptr, len);
     }
 
     private static nint ResolveSlot(ProcessHandle process, MemoryReader reader)
