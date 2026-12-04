@@ -197,6 +197,17 @@ internal static class DashboardHtml
   .panel-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:22px; align-items:start}
   .card{border:1px solid var(--line); border-radius:4px; background:var(--panel); padding:18px 22px; box-shadow:var(--shadow)}
   .card h3{font-family:"Cinzel","Georgia",serif; font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--gold); margin:0 0 8px}
+  .cc-pre{background:var(--bg2); border:1px solid var(--line-soft); padding:8px 10px; overflow:auto; font-size:11px; line-height:1.45; white-space:pre-wrap; color:var(--ink-dim); margin:8px 0 0}
+  .cc-feat{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:4px 24px}
+  .cc-group h4{font-family:"Cinzel","Georgia",serif; font-size:11px; letter-spacing:.15em; text-transform:uppercase; color:var(--gold-deep); margin:10px 0 2px}
+  .cc-flag{padding:6px 0; border-bottom:1px solid var(--line-soft)}
+  .cc-flag small{display:block; color:var(--ink-dim); margin-left:16px}
+  .cc-flag .cc-fix{color:var(--ink)}
+  .cc-dot{display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:var(--good)}
+  .cc-warn .cc-dot{background:var(--gold-bright)}
+  .cc-error .cc-dot{background:var(--blood-bright)}
+  .cc-cmd{margin-left:16px; font-size:11px; color:var(--gold-bright)}
+  .cc-copy{font-size:10px; padding:1px 6px; background:var(--panel2); color:var(--ink-dim); border:1px solid var(--line); cursor:pointer}
   .card h3 .tag{color:var(--ink-faint); font-size:10px; letter-spacing:.1em}
   .row{display:flex; align-items:center; justify-content:space-between; gap:16px; padding:11px 0; border-bottom:1px dotted var(--line-soft)}
   .row:last-child{border-bottom:none}
@@ -402,6 +413,7 @@ internal static class DashboardHtml
         <button class="tab" data-tab="atlas">Atlas</button>
         <button class="tab" data-tab="value">Item Value</button>
         <button class="tab" data-tab="settings">Settings</button>
+        <button class="tab" data-tab="control">Control Center</button>
       </div>
 
       <section class="view" data-view="filters">
@@ -604,6 +616,36 @@ internal static class DashboardHtml
         <div style="margin-top:18px; height:14px"><span class="saved" id="savedMsg">&#10003; saved to config</span></div>
       </section>
 
+      <section class="view" data-view="control" hidden>
+        <div class="panel-grid">
+          <div class="card">
+            <h3>Health &amp; error flags <span class="tag" id="ccBuild"></span></h3>
+            <div class="row"><div class="rl hint-row">Every check the overlay runs, with its OR code. Errors show the expected solution and the command to run; the same text is printed in the console.</div></div>
+            <div id="ccFlags"></div>
+            <button class="addbtn" id="ccRecheck" style="width:auto;margin-top:10px;padding:8px 16px">Re-check offsets</button>
+          </div>
+          <div class="card">
+            <h3>Offset recovery <span class="tag">&middot; after a game patch</span></h3>
+            <div class="row"><div class="rl hint-row"><b>Recover offsets</b> runs the bundled Research tool (read-only) and proposes new values for any family that fails. <b>Map check</b> watches the map UI for 15&nbsp;s: press <b>Tab</b> a few times while it runs. <b>Apply</b> writes <code>config/offsets_override.json</code> and reattaches; if the health check gets worse, the previous override is restored (OR-070). Nothing here writes to the game.</div></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+              <button class="addbtn" id="ccRecover" style="width:auto;margin:0;padding:8px 16px">Recover offsets</button>
+              <button class="addbtn" id="ccMapCheck" style="width:auto;margin:0;padding:8px 16px">Map check (15 s)</button>
+              <button class="addbtn" id="ccApply" style="width:auto;margin:0;padding:8px 16px" disabled>Apply</button>
+            </div>
+            <div id="ccJob" class="rl"></div>
+            <pre id="ccJobOut" class="cc-pre" style="max-height:220px"></pre>
+          </div>
+          <div class="card" style="grid-column:1/-1">
+            <h3>Features <span class="tag">&middot; switch on/off; &ldquo;restart&rdquo; ones apply after the overlay restarts</span> <span class="saved">saved</span></h3>
+            <div id="ccFeatures" class="cc-feat"></div>
+          </div>
+          <div class="card" style="grid-column:1/-1">
+            <h3>Recent log <span class="tag">&middot; last lines the overlay printed</span></h3>
+            <pre id="ccLog" class="cc-pre" style="max-height:320px"></pre>
+          </div>
+        </div>
+      </section>
+
       <section class="view" data-view="value" hidden>
         <div class="panel-grid">
           <!-- Shared pricing config: applies to BOTH the ground overlay and the hover chip. -->
@@ -708,6 +750,7 @@ $$('.tab').forEach(t=>t.onclick=()=>{
   $$('.tab').forEach(x=>x.classList.toggle('on',x===t));
   $$('.view').forEach(v=>v.hidden = v.dataset.view!==activeTab);
   if(activeTab==='settings') loadSettings();
+  if(activeTab==='control') loadControl();
   if(activeTab==='value'){ loadSettings(); pollPrices(); }
   if(activeTab==='filters') loadFilters();
   if(activeTab==='landmarks') loadLandmarks();
@@ -727,6 +770,99 @@ async function tick(){
     if(activeTab==='value') pollPrices();   // keep the league/status live (prices load a few s after launch)
   }catch(e){ setConn(false); }
 }
+
+/* ── Control Center: feature toggles, error flags (OR codes), offset recovery, recent log ── */
+// [settings key ('a.b' = field of a nested settings object), group, label, description, applies live?]
+const CC_FEATURES=[
+  ['showTerrain','Radar','Terrain','walkable-terrain bitmap on the map',true],
+  ['showExplored','Radar','Explored tint','dim ground you have not been near yet (needs Terrain)',true],
+  ['heightAdjustedTerrain','Radar','Height-adjusted terrain','shift terrain by tile height so hills line up (experimental)',true],
+  ['showMonsters','Radar','Monsters','monster dots',true],
+  ['showPlayerBlip','Radar','Player blip','your own position',true],
+  ['hideJunk','Radar','Hide junk entities','cosmetic / FX / daemon dots',true],
+  ['hpBarNormal','Radar','HP bars: normal','world-space HP bars on normal monsters',true],
+  ['hpBarMagic','Radar','HP bars: magic','',true],
+  ['hpBarRare','Radar','HP bars: rare','',true],
+  ['hpBarUnique','Radar','HP bars: unique','',true],
+  ['zoomPanelEnabled','Radar','Zoom panel','separate radar panel with its own scale; works with the map closed (PageUp/PageDown)',true],
+  ['showPath','Navigation','Navigation paths','routes to selected landmarks',true],
+  ['drawAllLandmarkPaths','Navigation','Route every landmark','draw a route to every landmark, not only selected ones',true],
+  ['useCuratedLandmarks','Navigation','Curated landmark names','community labels for bosses, rewards, exits',true],
+  ['campaignMode','Navigation','Campaign guidance','route to the next campaign area exit automatically',true],
+  ['groundItems.enabled','Pricing','Ground item values','price labels on dropped items',true],
+  ['hoverPrice.enabled','Pricing','Hover price chip','price next to the hovered item',true],
+  ['monoliths.enabled','Pricing','Monolith rewards','runeshape monolith reward overlay',true],
+  ['currencyExchange.enabled','Pricing','Currency exchange depth','order-book panel at the exchange',true],
+  ['atlasDrawAll','Atlas','Draw all nodes','mark every atlas node, not only matching ones',true],
+  ['atlasShowRoute','Atlas','Atlas route','chevrons along the route to the selected node',true],
+  ['atlasAutoRoute','Atlas','Auto route','route to the best matching node automatically',true],
+  ['atlasShowBiomeBorder','Atlas','Biome borders','',true],
+  ['atlasHideCompleted','Atlas','Hide completed','',true],
+  ['atlasShowContentIcons','Atlas','Content icons','content art above tracked nodes',true],
+  ['alwaysShowOverlay','Experimental','Always show overlay','draw even when PoE2 is not focused',true],
+  ['legacyLayeredPresent','Experimental','Legacy renderer','layered-window present instead of DirectComposition',false],
+];
+let ccSettings=null, ccTimer=null;
+function ccGet(k){ if(!ccSettings) return undefined; const [a,b]=k.split('.'); return b? (ccSettings[a]||{})[b] : ccSettings[a]; }
+async function ccSet(k,v){
+  const [a,b]=k.split('.');
+  if(b){ const o=Object.assign({},ccSettings[a]||{}); o[b]=v; ccSettings[a]=o; await saveSetting(a,o); }
+  else { ccSettings[a]=v; await saveSetting(a,v); }
+}
+function renderFeatures(){
+  const groups=[...new Set(CC_FEATURES.map(f=>f[1]))];
+  $('#ccFeatures').innerHTML=groups.map(g=>'<div class="cc-group"><h4>'+g+'</h4>'+
+    CC_FEATURES.filter(f=>f[1]===g && ccGet(f[0])!==undefined).map(f=>
+      '<div class="row"><div class="rl">'+esc(f[2])+(f[4]?'':' <span class="tag">restart</span>')+'<small>'+esc(f[3])+'</small></div>'+
+      '<label class="sw"><input type="checkbox" data-cc="'+f[0]+'"'+(ccGet(f[0])?' checked':'')+'><span class="track"></span><span class="knob"></span></label></div>').join('')+'</div>').join('');
+  $$('[data-cc]').forEach(el=>el.onchange=()=>ccSet(el.dataset.cc,el.checked));
+}
+function renderFlags(flags){
+  const order={error:0,warn:1,ok:2};
+  flags.sort((a,b)=>order[a.severity]-order[b.severity]);
+  $('#ccFlags').innerHTML=flags.map((f,i)=>
+    '<div class="cc-flag cc-'+f.severity+'"><div><span class="cc-dot"></span><b>'+esc(f.title)+'</b> '+(f.code?'<span class="tag">'+f.code+'</span>':'')+
+    '<small>'+esc(f.detail)+'</small>'+
+    (f.severity!=='ok' ? '<small class="cc-fix">Expected solution: '+esc(f.solution)+'</small>'+
+      (f.command? '<code class="cc-cmd">'+esc(f.command)+'</code> <button class="cc-copy" data-i="'+i+'">copy</button>':'') : '')+
+    '</div></div>').join('');
+  $$('.cc-copy').forEach(b=>b.onclick=()=>{ navigator.clipboard.writeText(flags[+b.dataset.i].command); b.textContent='copied'; });
+}
+function renderJob(j){
+  const busy=!!(j && j.running);
+  $('#ccRecover').disabled=busy; $('#ccMapCheck').disabled=busy;
+  $('#ccApply').disabled=!(j && j.canApply);
+  if(!j || !j.kind){ $('#ccJob').textContent=''; $('#ccJobOut').textContent=''; return; }
+  const prop=Object.entries(j.proposed||{}).map(([k,v])=>k+': '+v).join('<br>');
+  const unres=((j.result&&j.result.unresolved)||[]).map(u=>'['+u.code+'] '+esc(u.family)+': '+esc(u.detail)+' Expected solution: '+esc(u.solution)).join('<br>');
+  const pat=(j.result&&j.result.pattern&&j.result.pattern.proposed)? '<br>Proposed GameState pattern: <code>'+esc(j.result.pattern.proposed)+'</code>' : '';
+  $('#ccJob').innerHTML=(busy? (j.kind==='mapcheck'?'<b>Press Tab a few times now</b> (15 s)...':'Running Research...') : '<b>'+esc(j.verdict)+'</b>')+
+    (prop?'<br>'+prop:'')+(unres?'<br>'+unres:'')+pat;
+  $('#ccJobOut').textContent=(j.lines||[]).join('\n');
+}
+async function pollControl(){
+  try{
+    const [o,f,l,j]=await Promise.all([getJSON('/api/offsets'),getJSON('/api/flags'),getJSON('/api/log'),getJSON('/api/recover')]);
+    $('#ccBuild').textContent='· build '+(o.build||'?')+(o.checkedAt?' · checked '+o.checkedAt:'')+
+      (Object.keys(o.overrides||{}).length? ' · override active':'');
+    renderFlags(f.flags||[]); renderJob(j);
+    const log=$('#ccLog'), atEnd=log.scrollTop+log.clientHeight>=log.scrollHeight-8;
+    log.textContent=(l.lines||[]).join('\n'); if(atEnd) log.scrollTop=log.scrollHeight;
+  }catch(e){}
+}
+async function loadControl(){
+  try{ ccSettings=await getJSON('/api/settings'); renderFeatures(); }catch(e){}
+  pollControl();
+  clearInterval(ccTimer);
+  ccTimer=setInterval(()=>{ if(activeTab==='control') pollControl(); else clearInterval(ccTimer); },2000);
+}
+async function ccPost(body){
+  try{ const r=await fetch('/api/recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const j=await r.json(); if(j.error) $('#ccJob').textContent=j.error; else renderJob(j); }catch(e){}
+}
+$('#ccRecover').onclick=()=>ccPost({kind:'recover'});
+$('#ccMapCheck').onclick=()=>ccPost({kind:'mapcheck'});
+$('#ccApply').onclick=()=>{ if(confirm('Write the proposed offsets to config/offsets_override.json and reattach?')) ccPost({apply:true}); };
+$('#ccRecheck').onclick=async()=>{ try{ await fetch('/api/offsets',{method:'POST'}); setTimeout(pollControl,1500); }catch(e){} };
 
 /* ── settings tab (writes radar/visual settings via the loopback-gated /api/settings) ── */
 async function loadSettings(){

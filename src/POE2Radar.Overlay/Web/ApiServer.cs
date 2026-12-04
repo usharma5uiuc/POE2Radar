@@ -518,6 +518,13 @@ public sealed class ApiServer : IDisposable
         atlasContentIconSize = _settings.AtlasContentIconSize,
         atlasRouteArrowSpacing = _settings.AtlasRouteArrowSpacing,
         atlasGroups = _settings.AtlasGroups,
+        // Control Center feature switches.
+        drawAllLandmarkPaths = _settings.DrawAllLandmarkPaths,
+        atlasDrawAll = _settings.AtlasDrawAll,
+        atlasShowRoute = _settings.AtlasShowRoute,
+        atlasAutoRoute = _settings.AtlasAutoRoute,
+        atlasShowBiomeBorder = _settings.AtlasShowBiomeBorder,
+        legacyLayeredPresent = _settings.LegacyLayeredPresent, // applies after an overlay restart
     };
 
     /// <summary>Apply only whitelisted radar/visual keys from a posted JSON object; persists on change.</summary>
@@ -546,6 +553,12 @@ public sealed class ApiServer : IDisposable
                 case "showTerrain" when TryBool(p.Value, out var b): _settings.ShowTerrain = b; applied.Add(p.Name); break;
                 case "showExplored" when TryBool(p.Value, out var b): _settings.ShowExplored = b; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
+                case "drawAllLandmarkPaths" when TryBool(p.Value, out var b): _settings.DrawAllLandmarkPaths = b; applied.Add(p.Name); break;
+                case "atlasDrawAll" when TryBool(p.Value, out var b): _settings.AtlasDrawAll = b; applied.Add(p.Name); break;
+                case "atlasShowRoute" when TryBool(p.Value, out var b): _settings.AtlasShowRoute = b; applied.Add(p.Name); break;
+                case "atlasAutoRoute" when TryBool(p.Value, out var b): _settings.AtlasAutoRoute = b; applied.Add(p.Name); break;
+                case "atlasShowBiomeBorder" when TryBool(p.Value, out var b): _settings.AtlasShowBiomeBorder = b; applied.Add(p.Name); break;
+                case "legacyLayeredPresent" when TryBool(p.Value, out var b): _settings.LegacyLayeredPresent = b; applied.Add(p.Name); break;
                 case "fpsCap" when TryInt(p.Value, out var n): _settings.FpsCap = Math.Clamp(n, 15, 360); applied.Add(p.Name); break;
                 case "hpBarNormal" when TryBool(p.Value, out var b): _settings.HpBarNormal = b; applied.Add(p.Name); break;
                 case "hpBarMagic" when TryBool(p.Value, out var b): _settings.HpBarMagic = b; applied.Add(p.Name); break;
