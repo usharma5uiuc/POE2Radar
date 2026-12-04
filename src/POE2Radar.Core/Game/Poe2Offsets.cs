@@ -150,6 +150,7 @@ public static class Poe2
     /// <summary>Render component.</summary>
     public static class Render
     {
+        public const int TerrainHeight        = 0x1B0; // float (community fork / GameHelper2, unvalidated live) - height-adjusted terrain
         public const int CurrentWorldPosition = 0x138; // ✓ Vector3 (X,Y,Z); grid = XY / WorldToGridRatio
         public const int ModelBounds          = 0x144; // candidate (3 floats right after world pos)
     }
@@ -432,7 +433,9 @@ public static class Poe2
         public const int GridLayer3        = 0x100; // ✓ StdVector (extra PoE2 layer)
         public const int GridLayer4        = 0x118; // ✓ StdVector (extra PoE2 layer)
         public const int BytesPerRow       = 0x130; // ✓ int (621 live) — cellsPerRow = ×2
-        public const int TileGridCells     = 23;    // tile = 23×23 grid cells
+        public const int TileGridCells     = 23;
+        public const int TileHeightMultiplier = 0x134; // short (community fork / GameHelper2, unvalidated live)
+        public const float TileHeightFinalMultiplier = 7.8125f; // 250/32 (GameHelper2)    // tile = 23×23 grid cells
     }
 
     /// <summary>One entry in Terrain.TileDetailsPtr (0x38 bytes). ✓ validated (TgtPath gives tile names).</summary>

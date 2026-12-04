@@ -40,8 +40,10 @@ public sealed class TerrainBitmap : IDisposable
     /// <paramref name="areaHash"/> match the cached bitmap. <paramref name="inTransition"/> forces
     /// an immediate drop (the area's hash may briefly persist while a zone is loading).
     /// </summary>
-    public void EnsureBuiltRaw(byte[] walkable, int width, int height, uint areaHash, bool inTransition, TerrainStyle style)
+    public void EnsureBuiltRaw(byte[] walkable, int width, int height, uint areaHash, bool inTransition, TerrainStyle style,
+        float[]? heights = null)
     {
+        if (_bitmap is not null && !ReferenceEquals(heights, _builtForHeights)) { _bitmap.Dispose(); _bitmap = null; }
         if (_bitmap is not null && (inTransition || areaHash != _builtForAreaHash || !style.Equals(_builtForStyle)))
         {
             _bitmap.Dispose(); _bitmap = null; _builtForAreaHash = 0;
@@ -49,10 +51,12 @@ public sealed class TerrainBitmap : IDisposable
         if (inTransition || width <= 0 || height <= 0) return;
         if (_bitmap is not null && width == _builtForWidth && height == _builtForHeight
             && areaHash == _builtForAreaHash && style.Equals(_builtForStyle)) return;
-        BuildFrom(walkable, width, height, areaHash, style);
+        BuildFrom(walkable, width, height, areaHash, style, heights);
     }
 
-    private void BuildFrom(byte[] walkable, int w, int h, uint areaHash, TerrainStyle style)
+    private float[]? _builtForHeights;
+
+    private void BuildFrom(byte[] walkable, int w, int h, uint areaHash, TerrainStyle style, float[]? heights)
     {
         var pixels = new byte[w * h * 4]; // BGRA
 
@@ -66,8 +70,17 @@ public sealed class TerrainBitmap : IDisposable
             for (var x = 0; x < w; x++)
             {
                 var v = walkable[y * w + x];
-                var idx = (y * w + x) * 4;
                 if (v == 0) continue;
+                // Height warp (GameHelper2 GenerateMapTexture, via the community fork): plot cell (x,y) at
+                // (x-hPx, y-hPx); DrawMap offsets the quad by -player height so the player's level lines up.
+                int ix = x, iy = y;
+                if (heights is not null && y * w + x < heights.Length)
+                {
+                    var shift = Core.Game.TerrainHeightGrid.HeightToPixelShift(heights[y * w + x]);
+                    ix = x - shift; iy = y - shift;
+                    if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+                }
+                var idx = (iy * w + ix) * 4;
 
                 var isEdge = false;
                 for (var dy = -1; dy <= 1 && !isEdge; dy++)
@@ -127,6 +140,7 @@ public sealed class TerrainBitmap : IDisposable
         _builtForHeight    = h;
         _builtForAreaHash  = areaHash;
         _builtForStyle     = style;
+        _builtForHeights   = heights;
     }
 
     public void Dispose()

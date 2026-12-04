@@ -29,6 +29,8 @@ public sealed class RadarSettings
     public bool ShowTerrain { get; set; } = true;
     // Dim walkable ground the player hasn't been near yet (map open). Off by default.
     public bool ShowExplored { get; set; } = false;
+    // Shift terrain cells by tile height so hilly maps line up with the game map (5.5). Off until confirmed live.
+    public bool HeightAdjustedTerrain { get; set; } = false;
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.
     public bool ShowPlayerBlip { get; set; } = true;
 

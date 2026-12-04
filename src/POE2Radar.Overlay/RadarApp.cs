@@ -177,6 +177,8 @@ public sealed partial class RadarApp : IDisposable
     private readonly List<ItemLabel> _itemFrame = new();   // render-thread scratch (rebuilt per frame)
     private IReadOnlyList<Poe2Live.Landmark> _landmarks = Array.Empty<Poe2Live.Landmark>(); // world only
     private Poe2Live.TerrainData? _terrain;                 // world only
+    private float[]? _terrainHeights;                       // world only: per-cell heights (HeightAdjustedTerrain)
+    private bool _terrainHeightsTried;                      // world only: one build attempt per area
     private int _charLevel;                                 // world only (published in the snapshot)
     private uint _lastAreaHash;                             // world only: hash half of the per-area key (C1)
     private nint _lastAreaInstance;                         // world only: terrain-cache invalidation + atlas anchor
@@ -192,7 +194,9 @@ public sealed partial class RadarApp : IDisposable
         IReadOnlyList<ItemLabelSpec> ItemLabels,
         IReadOnlyList<SelectedPath> SelectedPaths,
         IReadOnlyList<LegendEntry> Legend,
-        IReadOnlyList<string> SelectedSnapshot)
+        IReadOnlyList<string> SelectedSnapshot,
+        float[]? TerrainHeights = null,
+        float PlayerTerrainHeight = 0f)
     {
         public static readonly WorldSnapshot Empty = new(
             false, 0, 0, "", 0, Array.Empty<Poe2Live.EntityDot>(), Array.Empty<Poe2Live.Landmark>(), null,
@@ -1300,6 +1304,8 @@ public sealed partial class RadarApp : IDisposable
             Landmarks: landmarks,
             AreaHash: _areaHash,
             Terrain: terrain,
+            TerrainHeights: worldFresh ? snap.TerrainHeights : null,
+            PlayerTerrainHeight: snap.PlayerTerrainHeight,
             ScaleMul: _settings.ScaleMul,
             OffsetX: _settings.OffX,
             OffsetY: _settings.OffY,
@@ -1404,7 +1410,7 @@ public sealed partial class RadarApp : IDisposable
         // Per-area invalidation keys on (address, hash): a new AreaInstance can reuse the old address (C1).
         var areaHash = _live.AreaHash(areaInstance);
         if (areaInstance != _lastAreaInstance || areaHash != _lastAreaHash)
-        { _terrain = null; _lastAreaInstance = areaInstance; _lastAreaHash = areaHash; }
+        { _terrain = null; _terrainHeights = null; _terrainHeightsTried = false; _lastAreaInstance = areaInstance; _lastAreaHash = areaHash; }
         var areaLevel = _live.AreaLevel(areaInstance);
         var areaCode = _live.AreaCode(areaInstance);
         var player = _live.PlayerGrid(localPlayer) ?? NumVec2.Zero;
@@ -1416,6 +1422,17 @@ public sealed partial class RadarApp : IDisposable
         if (_live.PlayerVitals(localPlayer) is { } vit) { _hpPct = vit.HpPct; _manaPct = vit.ManaPct; _esPct = vit.EsPct; }
         _charLevel = _live.PlayerLevel(localPlayer);   // changes ~never; 30 Hz is plenty
         _terrain ??= _live.Terrain(areaInstance);
+        var playerTerrainHeight = 0f;
+        if (_settings.HeightAdjustedTerrain && _terrain is { } th)
+        {
+            if (!_terrainHeightsTried)
+            {
+                _terrainHeightsTried = true;
+                _terrainHeights = _live.TerrainHeights(areaInstance, th.Width, th.Height);
+                if (_terrainHeights is null) Console.WriteLine("Height-adjusted terrain: tile heights unreadable in this area; drawing flat.");
+            }
+            playerTerrainHeight = _live.PlayerTerrainHeight(localPlayer);
+        }
         _entities = _live.Entities(areaInstance);
         // Drop the local player's own entity — it lives in the AwakeEntities map like any
         // other Player, but the dedicated center blip already represents "you" (gated by
@@ -1534,7 +1551,8 @@ public sealed partial class RadarApp : IDisposable
 
         // Publish the whole immutable world snapshot atomically for the render thread.
         _world = new WorldSnapshot(true, areaHash, areaLevel, areaCode, _charLevel,
-            _entities, _landmarks, _terrain, hpSpecs, itemLabels, _selectedPaths, _legend, _selectedSnapshot);
+            _entities, _landmarks, _terrain, hpSpecs, itemLabels, _selectedPaths, _legend, _selectedSnapshot,
+            _settings.HeightAdjustedTerrain ? _terrainHeights : null, playerTerrainHeight);
     }
 
     /// <summary>

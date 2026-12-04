@@ -228,4 +228,7 @@ public sealed record RenderContext(
     string? ExchangeFillNote = null,   // the recommended-sale-ratio headline for that quantity
     float ExchangePanelX = 0f,         // exchange-window screen rect top-left (pin anchor; 0 = default corner)
     float ExchangePanelY = 0f,
-    bool ExchangeCollapsed = false);   // card shrunk to a small "expand" tab
+    bool ExchangeCollapsed = false,    // card shrunk to a small "expand" tab
+    // Height-adjusted terrain (5.5): per-cell heights matching Terrain, and the player's Render.TerrainHeight.
+    float[]? TerrainHeights = null,
+    float PlayerTerrainHeight = 0f);

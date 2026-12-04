@@ -58,6 +58,9 @@ if (HasFlag(args, "--atlas-nodescan"))
 if (HasFlag(args, "--ui-text"))
     return POE2Radar.Research.UiTextDump.Run(process, reader, TryGetStrArg(args, "--text"), TryGetIntArg(args, "--max") ?? 14);
 
+if (HasFlag(args, "--terrain-height"))
+    return POE2Radar.Research.TerrainHeightProbe.Run(process, reader);
+
 if (HasFlag(args, "--recover-all"))
     return POE2Radar.Research.RecoverAll.Run(process, reader, HasFlag(args, "--json"), HasFlag(args, "--write-override"),
         TryGetStrArg(args, "--config") ?? POE2Radar.Research.RecoverAll.DefaultConfigDir());

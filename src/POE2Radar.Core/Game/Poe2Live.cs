@@ -1517,6 +1517,18 @@ public sealed class Poe2Live
         return true;
     }
 
+    /// <summary>Render.TerrainHeight of the local player (height-adjusted terrain draws relative to it); 0 if unreadable.</summary>
+    public float PlayerTerrainHeight(nint localPlayer)
+    {
+        if (!_renderAddr.TryGetValue(localPlayer, out var render))
+            _renderAddr[localPlayer] = render = ResolveComponent(localPlayer, "Render");
+        return render != 0 && _reader.TryReadStruct<float>(render + Poe2.Render.TerrainHeight, out var h) && float.IsFinite(h) ? h : 0f;
+    }
+
+    /// <summary>Per-cell terrain heights matching the walkable grid (see <see cref="TerrainHeightGrid"/>), or null.</summary>
+    public float[]? TerrainHeights(nint areaInstance, int width, int height)
+        => TerrainHeightGrid.TryBuild(_reader, areaInstance, width, height);
+
     private Vector3? EntityWorld(nint entity)
     {
         if (!_renderAddr.TryGetValue(entity, out var render))

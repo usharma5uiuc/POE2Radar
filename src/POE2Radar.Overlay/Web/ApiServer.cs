@@ -494,6 +494,7 @@ public sealed class ApiServer : IDisposable
         showMonsters = _settings.ShowMonsters,
         showTerrain = _settings.ShowTerrain,
         showExplored = _settings.ShowExplored,
+        heightAdjustedTerrain = _settings.HeightAdjustedTerrain,
         showPlayerBlip = _settings.ShowPlayerBlip,
         fpsCap = _settings.FpsCap,
         hpBarNormal = _settings.HpBarNormal,
@@ -552,6 +553,7 @@ public sealed class ApiServer : IDisposable
                 case "showMonsters" when TryBool(p.Value, out var b): _settings.ShowMonsters = b; applied.Add(p.Name); break;
                 case "showTerrain" when TryBool(p.Value, out var b): _settings.ShowTerrain = b; applied.Add(p.Name); break;
                 case "showExplored" when TryBool(p.Value, out var b): _settings.ShowExplored = b; applied.Add(p.Name); break;
+                case "heightAdjustedTerrain" when TryBool(p.Value, out var b): _settings.HeightAdjustedTerrain = b; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
                 case "drawAllLandmarkPaths" when TryBool(p.Value, out var b): _settings.DrawAllLandmarkPaths = b; applied.Add(p.Name); break;
                 case "atlasDrawAll" when TryBool(p.Value, out var b): _settings.AtlasDrawAll = b; applied.Add(p.Name); break;

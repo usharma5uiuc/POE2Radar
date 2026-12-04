@@ -1018,12 +1018,13 @@ public sealed class OverlayRenderer : IDisposable
             var terrainStyle = new TerrainBitmap.TerrainStyle(
                 ToByte(ci.B), ToByte(ci.G), ToByte(ci.R), ToByte(ci.A),
                 ToByte(ce.B), ToByte(ce.G), ToByte(ce.R), ToByte(ce.A));
-            _terrain.EnsureBuiltRaw(t.Walkable, t.Width, t.Height, ctx.AreaHash, inTransition: false, terrainStyle);
+            _terrain.EnsureBuiltRaw(t.Walkable, t.Width, t.Height, ctx.AreaHash, inTransition: false, terrainStyle, ctx.TerrainHeights);
             if (_terrain.Bitmap is { } bmp)
             {
-                var p00 = Project(new NumVec2(0, 0), player, center, scale);
-                var p10 = Project(new NumVec2(t.Width, 0), player, center, scale);
-                var p01 = Project(new NumVec2(0, t.Height), player, center, scale);
+                var dz = ctx.TerrainHeights is null ? 0f : -ctx.PlayerTerrainHeight;
+                var p00 = Project(new NumVec2(0, 0), player, center, scale, dz);
+                var p10 = Project(new NumVec2(t.Width, 0), player, center, scale, dz);
+                var p01 = Project(new NumVec2(0, t.Height), player, center, scale, dz);
                 var ex = (p10 - p00) / t.Width;
                 var ey = (p01 - p00) / t.Height;
                 var prev = rt.Transform;
@@ -1229,10 +1230,10 @@ public sealed class OverlayRenderer : IDisposable
 
     private static Color4 WithAlpha(Color4 c, float a) => new(c.R, c.G, c.B, a);
 
-    private static NumVec2 Project(NumVec2 cell, NumVec2 player, NumVec2 center, float scale)
+    private static NumVec2 Project(NumVec2 cell, NumVec2 player, NumVec2 center, float scale, float deltaWorldZ = 0f)
     {
         var d = cell - player;
-        var md = MapProjection.GridDeltaToMapDelta(new GameVec2 { X = d.X, Y = d.Y }, scale);
+        var md = MapProjection.GridDeltaToMapDelta(new GameVec2 { X = d.X, Y = d.Y }, scale, deltaWorldZ);
         return new NumVec2(center.X + md.X, center.Y + md.Y);
     }
 

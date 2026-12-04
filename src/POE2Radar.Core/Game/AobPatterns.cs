@@ -109,4 +109,32 @@ public static class AobPatterns
     /// patch.
     /// </summary>
     public static readonly FieldOffsetPattern[] FieldPatterns = Array.Empty<FieldOffsetPattern>();
+
+    /// <summary>
+    /// GameHelper2 "Terrain Rotation Selector" + "Terrain Rotator Helper" live in one function.
+    /// The long pattern is unique; both RIP LEAs are resolved from the same match
+    /// (<see cref="TerrainHeightGrid.TryReadRotationTables"/>).
+    ///   <c>48 8D 0D ^</c> → 9-byte selector (example 00 03 02 01 04 05 06 07 08)
+    ///   <c>48 8D 05 ^</c> → 25-byte rotator helper
+    /// </summary>
+    public static readonly Pattern TerrainRotatorFunction = new(
+        Bytes: new byte?[]
+        {
+            0x48, 0x83, 0xEC, 0x38,
+            0x41, 0x0F, 0xB6, 0xC0,
+            0x4C, 0x8B, 0xD1,
+            0x4C, 0x8B, 0xCA,
+            0x48, 0x8D, 0x0D, null, null, null, null,
+            0x44, 0x0F, 0xB6, 0x04, 0x08,
+            0xB8, 0x08, 0x00, 0x00, 0x00,
+            0x8B, 0x0A,
+            0x44, 0x3B, 0xC0,
+            0x89, 0x4C, 0x24, 0x24,
+            0xBA, 0x16, 0x00, 0x00, 0x00,
+            0x44, 0x0F, 0x47, 0xC0,
+            0x48, 0x8D, 0x05, null, null, null, null,
+        },
+        DispOffset: 52, // last lea rax,[rip+rel32] — Rotator Helper
+        InstrLen: 56,
+        Description: "PoE2 terrain rotator function (GameHelper2 'Terrain Rotator Helper')");
 }
