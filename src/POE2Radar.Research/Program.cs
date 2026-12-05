@@ -74,6 +74,14 @@ if (HasFlag(args, "--atlas-nodescan"))
 if (HasFlag(args, "--ui-text"))
     return POE2Radar.Research.UiTextDump.Run(process, reader, TryGetStrArg(args, "--text"), TryGetIntArg(args, "--max") ?? 14);
 
+if (HasFlag(args, "--reward-refs"))
+    return POE2Radar.Research.RewardRefs.Run(process, reader, TryGetIntArg(args, "--radius") ?? 120,
+        HasFlag(args, "--all"), HasFlag(args, "--strings"), TryGetStrArg(args, "--prices"));
+
+if (HasFlag(args, "--preload"))
+    return POE2Radar.Research.PreloadProbe.Run(process, reader, TryGetStrArg(args, "--needle") ?? "Metadata/Monsters/",
+        TryGetIntArg(args, "--max-gb") ?? 32);
+
 if (HasFlag(args, "--reward-hunt"))
     return POE2Radar.Research.RewardHunt.Run(process, reader, TryGetIntArg(args, "--secs") ?? 10);
 
@@ -472,6 +480,8 @@ Console.WriteLine("  --entity <hexAddr>         walk a PoE2 entity: id, metadata
 Console.WriteLine("  --rune-dump [--radius N]   dump nearby entities (path/components/MinimapIcon/small-ints) + tile paths near you");
 Console.WriteLine("  --presence [--diff]        baseline (then --diff) player components to find the presence-radius float");
 Console.WriteLine("  --devtree [--port N]       browser-based live memory/UI/entity explorer (default port 7778)");
+Console.WriteLine("  --reward-refs [--radius N] [--all] [--strings] [--prices f]  item names/ids reachable from nearby entities (reward previews)");
+Console.WriteLine("  --preload [--needle s] [--max-gb N]  loaded-files hunt for preload alerts (run in town, then in a map: prints new paths)");
 Console.WriteLine("  --reward-hunt [--secs N]   campaign rewards: control period, then one in-game action per Enter, diffed (+2 / bit / vector)");
 Console.WriteLine("  --serverdata               dump ServerData (AreaInstance+ServerDataPtr): strings + StdVector quest-list candidates");
 Console.WriteLine("  --league [--needle <str>]  find the league-name string (HC/SC) in ServerData for price auto-detect");

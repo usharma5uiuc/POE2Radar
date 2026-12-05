@@ -1,6 +1,11 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-05, latest):** new `Research --reward-hunt` for league launch (see CONTEXT.md "Reward
+**Start here (2026-12-05, latest):** two new Research probes waiting for an in-game run (0.5.5 is live until
+1.0 on 2026-12-11): `--reward-refs` (item names reachable from nearby entities, for reward previews beyond the
+monolith) and `--preload` (loaded-files table hunt for preload alerts). See CONTEXT.md. Overlay features follow
+once the probes show which fields exist. Checklist item 32.
+
+**Earlier today:** new `Research --reward-hunt` for league launch (see CONTEXT.md "Reward
 hunt"); run it on a fresh character around the first +2 passive reward. The RE scheduled task mentions it. Old
 `--serverdata*` probes fixed to the current ServerData offset. Before that today: landmarks are re-read every 5 s in every mode (was campaign-only), and a
 selected landmark whose cluster centre moved on a rescan keeps its slot (`RetargetLandmarkSelection`, offline check
@@ -136,3 +141,5 @@ upstream v0.18.0 in the same map.
     within ~1/4 s.
 31. Landmark rescan: in a big zone (campaign mode off), a landmark that was missing on entry shows up within ~5 s
     of its tiles loading; a selected landmark's route does not drop or change colour when the rescan moves it.
+32. Probes: `--reward-refs` next to a Runeshape monolith, a Ritual altar, an essence monster and a strongbox (save
+    the output); `--preload` once in town, then once in a map (save both outputs).

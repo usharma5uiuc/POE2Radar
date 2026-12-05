@@ -66,6 +66,19 @@ Decisions / gotchas:
   = came within 25 grid cells (not a quest-flag read); stored as `reward:<area>:<text>` in the character's
   campaign_progress set. Rewards are re-parsed whenever the landmark list changes (the always-on 5 s rescan below). Rewards with no curated label (e.g. Act 2 Deshar letter,
   Jungle Ruins Silverfist) are not covered until someone labels the tile.
+- Reward refs (`Research --reward-refs [--radius N] [--all] [--strings] [--prices f]`): for entities near the player
+  (not normal/magic monsters or ground items unless `--all`), walks the entity object and every component two
+  pointer hops deep for UTF-16 strings that are a priced item (display name, or art/metadata basename matching a
+  price-cache art key) or an unpriced `Metadata/Items/...` id (new league items). A path (component+offset>+offset)
+  that repeats on every entity of one type is the field to read in the overlay. Unknown which mechanics expose
+  rewards client-side; most loot is rolled by the server on drop and cannot be previewed.
+- Preload hunt (`Research --preload [--needle s] [--max-gb N]`): two passes over the game's private memory: UTF-16
+  strings starting with the needle (default `Metadata/Monsters/`), then std::wstrings pointing at them. Ranks
+  offsets near the wstring that look like a per-area load counter (small values, 2..256 distinct, not a pointer
+  half) and lists the files with the top value. Each run saves its path set to `%TEMP%\poe2_preload_paths.txt`;
+  the next run prints the paths that are new, which is the area's preload list even without a counter. No root
+  pointer to the table yet: the overlay needs one (or a per-zone background scan) before alerts can ship.
+  GameHelper forum users report GGG countermeasures against preload reading (unverified).
 - Reward hunt (`Research --reward-hunt [--secs N]`, for league launch): finds where the client keeps the +2 passive
   rewards and quest state. Snapshots ServerData, ServerDataStructure and the Player component plus every
   vector-shaped field in them, runs a still control period (fields that change on their own are ignored), then
