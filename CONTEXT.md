@@ -66,6 +66,15 @@ Decisions / gotchas:
   = came within 25 grid cells (not a quest-flag read); stored as `reward:<area>:<text>` in the character's
   campaign_progress set. Rewards are re-parsed whenever the landmark list changes (the always-on 5 s rescan below). Rewards with no curated label (e.g. Act 2 Deshar letter,
   Jungle Ruins Silverfist) are not covered until someone labels the tile.
+- Reward hunt (`Research --reward-hunt [--secs N]`, for league launch): finds where the client keeps the +2 passive
+  rewards and quest state. Snapshots ServerData, ServerDataStructure and the Player component plus every
+  vector-shaped field in them, runs a still control period (fields that change on their own are ignored), then
+  diffs once per Enter. Do ONE action per step without zoning: pick up the +2 item, use it, spend a point, refund
+  it. Read the output in order: `+2` (a dword rose by exactly 2 = quest/unspent passive count), `bit` (single-bit
+  flip = quest flag), `count` (a vector grew, e.g. allocated passive ids), `small`. A candidate is confirmed when
+  the same field moves the same way on a second reward. The older `--serverdata`/`--serverdata-diff` probes used a
+  hard-coded `+0x580` (stale since 2026-06-25) and now use `Poe2.AreaInstance.ServerDataPtr`; their 2026-05-31
+  findings (+0x34xx sentinel block) are from that old build.
 - Landmark rescan: `WorldTick` invalidates and re-reads landmarks every `LandmarkRescanMs` (5 s, any mode) because
   a large area's tiles are not all readable on entry and Poe2Live otherwise keeps the first list for the visit.
   A landmark id embeds its cluster centre (`t:path@x,y`), which moves as more tiles load, so

@@ -256,6 +256,9 @@ public sealed class Poe2Live
         return c == 0 ? "" : ReadStdWString(c + Poe2.PlayerComponent.Name);
     }
 
+    /// <summary>The local player's Player component address (0 if unread). Used by Research probes.</summary>
+    public nint PlayerComponent(nint localPlayer) => PlayerComp(localPlayer);
+
     /// <summary>Local character level (byte @ Player+0x204).</summary>
     public int PlayerLevel(nint localPlayer)
     {

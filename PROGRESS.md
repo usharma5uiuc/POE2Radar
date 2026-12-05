@@ -1,6 +1,8 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-05, latest):** landmarks are re-read every 5 s in every mode (was campaign-only), and a
+**Start here (2026-12-05, latest):** new `Research --reward-hunt` for league launch (see CONTEXT.md "Reward
+hunt"); run it on a fresh character around the first +2 passive reward. The RE scheduled task mentions it. Old
+`--serverdata*` probes fixed to the current ServerData offset. Before that today: landmarks are re-read every 5 s in every mode (was campaign-only), and a
 selected landmark whose cluster centre moved on a rescan keeps its slot (`RetargetLandmarkSelection`, offline check
 passed). Checklist item 31. Extra camera zoom was ruled out: it needs a game-memory write (read-only rule).
 

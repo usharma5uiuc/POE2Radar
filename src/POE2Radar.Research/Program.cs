@@ -74,6 +74,9 @@ if (HasFlag(args, "--atlas-nodescan"))
 if (HasFlag(args, "--ui-text"))
     return POE2Radar.Research.UiTextDump.Run(process, reader, TryGetStrArg(args, "--text"), TryGetIntArg(args, "--max") ?? 14);
 
+if (HasFlag(args, "--reward-hunt"))
+    return POE2Radar.Research.RewardHunt.Run(process, reader, TryGetIntArg(args, "--secs") ?? 10);
+
 if (HasFlag(args, "--terrain-height"))
     return POE2Radar.Research.TerrainHeightProbe.Run(process, reader);
 
@@ -469,7 +472,8 @@ Console.WriteLine("  --entity <hexAddr>         walk a PoE2 entity: id, metadata
 Console.WriteLine("  --rune-dump [--radius N]   dump nearby entities (path/components/MinimapIcon/small-ints) + tile paths near you");
 Console.WriteLine("  --presence [--diff]        baseline (then --diff) player components to find the presence-radius float");
 Console.WriteLine("  --devtree [--port N]       browser-based live memory/UI/entity explorer (default port 7778)");
-Console.WriteLine("  --serverdata               dump ServerData (AreaInstance+0x580): strings + StdVector quest-list candidates");
+Console.WriteLine("  --reward-hunt [--secs N]   campaign rewards: control period, then one in-game action per Enter, diffed (+2 / bit / vector)");
+Console.WriteLine("  --serverdata               dump ServerData (AreaInstance+ServerDataPtr): strings + StdVector quest-list candidates");
 Console.WriteLine("  --league [--needle <str>]  find the league-name string (HC/SC) in ServerData for price auto-detect");
 Console.WriteLine("  --recover [--deep]         post-patch chain recovery (relaxed AOB + offset rediscovery)");
 Console.WriteLine("  --aob                      scan for IngameState via AOB patterns");
@@ -483,7 +487,7 @@ return 0;
 // and its StdVector-shaped fields (quest-list candidates), and writes the raw region to a temp
 // file so two runs (before/after advancing a quest) can be byte-diffed to pinpoint quest flags.
 //
-// FINDINGS (2026-05-31, PAUSED mid-decode — resume here):
+// FINDINGS (2026-05-31, ServerData then at +0x580; the offsets below are from that build and have likely drifted):
 //   • ServerData = *(AreaInstance+0x580) CONFIRMED — its +0x20 equals the validated LocalPlayer
 //     (AreaInstance+0x5A0), so the PlayerInfo shape holds.
 //   • Clean before/after-quest diffs (delta 0, no zone change) RULED OUT two volatile candidates:
@@ -501,13 +505,13 @@ static int RunServerData(ProcessHandle process, MemoryReader reader)
     var (_, _, ai, _) = ResolveChain(process, reader);
     if (ai == 0) { Console.Error.WriteLine("Could not resolve chain (in game?)."); return 1; }
 
-    var playerInfo = ai + 0x580;
+    var playerInfo = ai + Poe2.AreaInstance.ServerDataPtr;   // was a hard-coded 0x580 (stale since 2026-06-25)
     var serverData = SafePtr(reader, playerInfo);
     var localPlayer = SafePtr(reader, playerInfo + 0x20);
-    var validatedPlayer = SafePtr(reader, ai + 0x5A0);
-    Console.WriteLine($"AreaInstance 0x{ai:X}  PlayerInfo(+0x580) 0x{playerInfo:X}");
+    var validatedPlayer = SafePtr(reader, playerInfo + 0x20);
+    Console.WriteLine($"AreaInstance 0x{ai:X}  PlayerInfo(+0x{Poe2.AreaInstance.ServerDataPtr:X}) 0x{playerInfo:X}");
     Console.WriteLine($"  ServerDataPtr (+0x00) -> 0x{serverData:X}");
-    Console.WriteLine($"  LocalPlayerPtr(+0x20) -> 0x{localPlayer:X}   (AreaInstance+0x5A0 = 0x{validatedPlayer:X}, {(localPlayer == validatedPlayer && localPlayer != 0 ? "MATCH" : "mismatch")})");
+    Console.WriteLine($"  LocalPlayerPtr(+0x20) -> 0x{localPlayer:X}   (PlayerInfo+0x20 = 0x{validatedPlayer:X}, {(localPlayer == validatedPlayer && localPlayer != 0 ? "MATCH" : "mismatch")})");
     if (serverData == 0) { Console.Error.WriteLine("ServerData null — wrong offset or not in game."); return 1; }
 
     const int scan = 0x4000;
@@ -659,7 +663,7 @@ static int RunServerDataVec(ProcessHandle process, MemoryReader reader, int off)
 {
     var (_, _, ai, _) = ResolveChain(process, reader);
     if (ai == 0) { Console.Error.WriteLine("Could not resolve chain (in game?)."); return 1; }
-    var sd = SafePtr(reader, ai + 0x580);
+    var sd = SafePtr(reader, ai + Poe2.AreaInstance.ServerDataPtr);
     if (sd == 0) { Console.Error.WriteLine("ServerData null."); return 1; }
 
     var vec = reader.ReadStruct<POE2Radar.Core.Game.StdVector>(sd + off);
@@ -705,7 +709,7 @@ static int RunServerDataDiff(ProcessHandle process, MemoryReader reader)
 
     var (_, _, ai, _) = ResolveChain(process, reader);
     if (ai == 0) { Console.Error.WriteLine("Could not resolve chain (in game?)."); return 1; }
-    var serverData = SafePtr(reader, ai + 0x580);
+    var serverData = SafePtr(reader, ai + Poe2.AreaInstance.ServerDataPtr);
     if (serverData == 0) { Console.Error.WriteLine("ServerData null."); return 1; }
 
     var cur = new byte[baseline.Length];
