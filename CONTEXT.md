@@ -64,7 +64,9 @@ Decisions / gotchas:
 - Campaign rewards: a curated label whose parenthesized part contains Passive/Res/Spirit/Life/Jeweller/Ascend is
   a reward. Selected once per area visit (a manual deselect sticks), nearest landmark per reward text. "Claimed"
   = came within 25 grid cells (not a quest-flag read); stored as `reward:<area>:<text>` in the character's
-  campaign_progress set. Rewards with no curated label (e.g. Act 2 Deshar letter, Jungle Ruins Silverfist) are
+  campaign_progress set. With campaign mode on, landmarks are re-read and rewards re-parsed every 5 s
+  (`RewardRescanMs`; large areas' tiles are not all readable on entry and Poe2Live otherwise keeps the first
+  list); a reward whose landmark centre moves on rescan keeps its nav slot. Rewards with no curated label (e.g. Act 2 Deshar letter, Jungle Ruins Silverfist) are
   not covered until someone labels the tile.
 - Danger tags: `RadarApp.DangerMods` maps monster mod-id prefixes (from the live catalog, known_mods.json) to
   short tags, shown over rare/unique HP bars. Extend the table as new ids appear.
