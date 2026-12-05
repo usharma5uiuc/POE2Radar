@@ -13,7 +13,7 @@ RadarApp.cs` (render loop `Run`/`Tick`, world loop `WorldTick`), `Overlay/Overla
 path), `Web/ApiServer.cs` (`/state`, settings, write guard), `Core/Pathfinding/*`,
 `Overlay/Navigation/*`. Feature files: Core `Game/OffsetHealth.cs`, `OffsetOverrides.cs`, `OrCodes.cs`,
 `CampaignGuide.cs` + `campaign_progression.json`, `TerrainHeightGrid.cs`; Overlay `RadarApp.Control.cs`
-(Control Center API), `RadarApp.Recover.cs` (Research child jobs), `RadarApp.Campaign.cs`, `LogTee.cs`;
+(Control Center API), `RadarApp.Recover.cs` (Research child jobs), `RadarApp.Campaign.cs` (campaign exits + rewards, leveling HUD), `LogTee.cs`;
 Research `RecoverAll.cs`, `TerrainHeightProbe.cs`. `publish.ps1 main` builds `publish\` + `publish\research\`.
 
 Handoff docs: `PROGRESS.md` (done/next), `CONTEXT.md` (decisions), `HANDOFF_FEATURES.md` (remaining features,

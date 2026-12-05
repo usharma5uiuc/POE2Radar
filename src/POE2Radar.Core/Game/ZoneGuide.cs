@@ -89,6 +89,18 @@ public sealed class ZoneGuide
         => e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
     /// <summary>Zone metadata for an area code, or null if unknown.</summary>
+    /// <summary>Experience multiplier for killing monsters of <paramref name="areaLevel"/> at
+    /// <paramref name="charLevel"/>. The safe band (3 + level/16) is the widely reported PoE2 rule; the fall-off
+    /// past it is PoE1's curve, which PoE2 is believed to keep but GGG has not published, so treat the exact
+    /// percent as approximate. No level 95+ penalty (campaign tool). 1 when either level is unknown.</summary>
+    public static double XpMultiplier(int charLevel, int areaLevel)
+    {
+        if (charLevel <= 0 || areaLevel <= 0) return 1;
+        var over = Math.Abs(charLevel - areaLevel) - (3 + charLevel / 16);
+        if (over <= 0) return 1;
+        return Math.Max(0.01, Math.Pow((charLevel + 5.0) / (charLevel + 5.0 + Math.Pow(over, 2.5)), 1.5));
+    }
+
     public ZoneArea? Area(string areaCode)
         => !string.IsNullOrEmpty(areaCode) && _areas.TryGetValue(areaCode, out var a) ? a : null;
 

@@ -167,7 +167,7 @@ public sealed partial class RadarApp : IDisposable
     // Monster HP-bar pipeline: the SPEC (style + which mobs get a bar + their component addresses) is
     // rebuilt at WORLD rate; _hpFrame (live position + HP) is rebuilt every RENDER frame from cheap per-mob
     // reads (via the spec's captured addresses) so bars track moving monsters smoothly without re-walking.
-    private readonly record struct HpBarSpec(nint Entity, nint Render, nint Life, float Width, uint Fill, float BorderWidth, uint Border);
+    private readonly record struct HpBarSpec(nint Entity, nint Render, nint Life, float Width, uint Fill, float BorderWidth, uint Border, string? Warn = null);
     private readonly List<HpBarTarget> _hpFrame = new();   // render-thread scratch (rebuilt per frame)
     // Ground-item label SPEC (world rate): the priced facts + the item's Render component address. Its
     // live world position is re-read every RENDER frame into _itemFrame so the label tracks smoothly
@@ -1036,7 +1036,7 @@ public sealed partial class RadarApp : IDisposable
             var pr = _priceBook.TryByName(text) ?? _priceBook.TryByName(StripCount(text));
             if (pr is not { } p) continue;
             var group = CategoryGroup(p.Category);
-            if (!enabled.Contains(group)) continue;          // category group toggled off
+            if (!enabled.Contains(group) && !_priceBook.IsExtraType(group)) continue;          // category group toggled off
             if (p.Exalted < GroundFloor(group)) continue;    // below this bucket's value floor
             // Low-listing confidence: a price backed by fewer than MinQuantity live listings is flagged
             // with a "?" rather than hidden (0 volume = no data, not low confidence — see LowConfidence).
@@ -1202,7 +1202,7 @@ public sealed partial class RadarApp : IDisposable
             foreach (var spec in snap.HpSpecs)
             {
                 if (!_liveRender.TryLiveBarAt(spec.Render, spec.Life, out var w, out var cur, out var max) || max <= 0 || cur <= 0) continue;
-                _hpFrame.Add(new HpBarTarget(w, Math.Clamp((float)cur / max, 0f, 1f), spec.Width, spec.Fill, spec.BorderWidth, spec.Border));
+                _hpFrame.Add(new HpBarTarget(w, Math.Clamp((float)cur / max, 0f, 1f), spec.Width, spec.Fill, spec.BorderWidth, spec.Border, spec.Warn));
             }
 
             // Ground-item labels: re-read each priced item's live world position THIS frame (dropped items
@@ -1311,6 +1311,8 @@ public sealed partial class RadarApp : IDisposable
             ZoomPanelScale: _settings.ZoomPanelScale,
             ZoomPanelSize: _settings.ZoomPanelSize,
             ZoomPanelCorner: _settings.ZoomPanelCorner,
+            HudLine: _hudLine,
+            HudTier: _hudTier,
             ScaleMul: _settings.ScaleMul,
             OffsetX: _settings.OffX,
             OffsetY: _settings.OffY,
@@ -1485,6 +1487,7 @@ public sealed partial class RadarApp : IDisposable
             _appliedLeague = _settings.GroundItems.League;
             _priceBook.SetLeagueOverride(_appliedLeague);
         }
+        _priceBook.SetExtraTypes(_settings.GroundItems.ExtraPriceTypes); // no-op unless the list changed
         // Auto-detect the league from game memory (HC vs SC) so prices match the character's actual
         // league when no manual override is set. Cached per area in Poe2Live; SetDetectedLeague no-ops
         // unless it changed (and triggers a re-fetch only while auto-detecting).
@@ -1540,6 +1543,7 @@ public sealed partial class RadarApp : IDisposable
         }
         // After OnAreaChanged, which clears the old zone's selection.
         UpdateCampaign(areaInstance, areaHash, localPlayer, areaCode, player);
+        UpdateLevelingHud(areaCode, areaLevel);
 
         // Auto-deselect entity targets the game has marked complete (e.g. a looted expedition):
         // they're already gone from the map + nav-target list, but the still-present (faded)
@@ -1675,9 +1679,43 @@ public sealed partial class RadarApp : IDisposable
             // Capture the mob's Render/Life component addresses (resolved by the Entities() walk just now,
             // on THIS world reader) so the render thread can read live pos/HP off its own reader stack.
             if (!_live.TryBarComponents(e.Address, out var render, out var life)) continue;
-            specs.Add(new HpBarSpec(e.Address, render, life, bw, PackColor(fillHex), borderW, PackColor(borderHex)));
+            var warn = _settings.ShowDangerMods && e.Rarity is Poe2Live.Rarity.Rare or Poe2Live.Rarity.Unique ? DangerTags(e.ModList) : null;
+            specs.Add(new HpBarSpec(e.Address, render, life, bw, PackColor(fillHex), borderW, PackColor(borderHex), warn));
         }
         return specs;
+    }
+
+    // Monster mods worth a warning over a rare/unique's HP bar, matched by mod-id prefix (the trailing tier digit
+    // varies). Ids from the live mod catalog (config/known_mods.json); add rows as new ones turn up.
+    private static readonly (string Prefix, string Tag)[] DangerMods =
+    [
+        ("MonsterProximalTangibility", "proximal"),
+        ("MonsterVolatile", "volatile"),
+        ("MonsterCorpseExploder", "corpse blast"),
+        ("MonsterBurningGroundOnDeath", "death fire"),
+        ("MonsterChilledGroundOnDeath", "death chill"),
+        ("MonsterShockedGroundOnDeath", "death shock"),
+        ("MonsterFlaskRemovalAura", "drains flasks"),
+        ("MonsterPreventRecoveryAura", "no recovery"),
+        ("MonsterManaSiphonAura", "mana siphon"),
+        ("MonsterTemporalAura", "temporal"),
+        ("MonsterHinderAura", "hinder"),
+        ("MonsterImmuneAura", "immune aura"),
+        ("MonsterLightningMirage", "mirages"),
+        ("MonsterLightningStorms", "storms"),
+        ("MonsterFlamewaller", "flame walls"),
+        ("MonsterHealingNova", "heals"),
+        ("MonsterPeriodicEnrage", "enrage"),
+    ];
+
+    /// <summary>Short warning tags for a monster's dangerous mods ("volatile · drains flasks"), or null.</summary>
+    internal static string? DangerTags(IReadOnlyList<string> mods)
+    {
+        List<string>? tags = null;
+        foreach (var (prefix, tag) in DangerMods)
+            if (mods.Any(m => m.StartsWith(prefix, StringComparison.Ordinal)) && !(tags ??= []).Contains(tag))
+                tags.Add(tag);
+        return tags is null ? null : string.Join(" · ", tags);
     }
 
     /// <summary>
@@ -1716,7 +1754,7 @@ public sealed partial class RadarApp : IDisposable
                 : (e.ItemName is { Length: > 0 } nm ? _priceBook.TryByName(nm) : null);
             if (lookup is not { } pr) continue;
             var group = CategoryGroup(pr.Category);
-            if (!enabled.Contains(group)) continue;                 // category group toggled off
+            if (!enabled.Contains(group) && !_priceBook.IsExtraType(group)) continue;                 // category group toggled off
             if (pr.Exalted < GroundFloor(group)) continue;          // below this bucket's value floor (Unique/Currency/Other)
             if (!_live.TryBarComponents(e.Address, out var render, out _)) continue;
             // Reveal the NAME only for an UNIDENTIFIED unique (the game's tag hides it). Everything else —
@@ -1755,7 +1793,7 @@ public sealed partial class RadarApp : IDisposable
             "Verisium"   => "Verisium",
             "Idols"      => "Idols",
             "LineageSupportGems" => "Gems",
-            _ => "Other",
+            _ => category, // an extra type from settings keeps its own name (see PriceBook.IsExtraType)
         };
     }
 

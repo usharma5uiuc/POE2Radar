@@ -497,6 +497,8 @@ public sealed class ApiServer : IDisposable
         heightAdjustedTerrain = _settings.HeightAdjustedTerrain,
         zoomPanelEnabled = _settings.ZoomPanelEnabled,
         campaignMode = _settings.CampaignMode,
+        showLevelingHud = _settings.ShowLevelingHud,
+        showDangerMods = _settings.ShowDangerMods,
         zoomPanelScale = _settings.ZoomPanelScale,
         zoomPanelSize = _settings.ZoomPanelSize,
         zoomPanelCorner = _settings.ZoomPanelCorner,
@@ -561,6 +563,8 @@ public sealed class ApiServer : IDisposable
                 case "heightAdjustedTerrain" when TryBool(p.Value, out var b): _settings.HeightAdjustedTerrain = b; applied.Add(p.Name); break;
                 case "zoomPanelEnabled" when TryBool(p.Value, out var b): _settings.ZoomPanelEnabled = b; applied.Add(p.Name); break;
                 case "campaignMode" when TryBool(p.Value, out var b): _settings.CampaignMode = b; applied.Add(p.Name); break;
+                case "showLevelingHud" when TryBool(p.Value, out var b): _settings.ShowLevelingHud = b; applied.Add(p.Name); break;
+                case "showDangerMods" when TryBool(p.Value, out var b): _settings.ShowDangerMods = b; applied.Add(p.Name); break;
                 case "zoomPanelScale" when TryFloat(p.Value, out var f): _settings.ZoomPanelScale = Math.Clamp(f, 0.03f, 2f); applied.Add(p.Name); break;
                 case "zoomPanelSize" when TryFloat(p.Value, out var f): _settings.ZoomPanelSize = Math.Clamp(f, 120f, 1200f); applied.Add(p.Name); break;
                 case "zoomPanelCorner" when p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is "TopLeft" or "TopRight" or "BottomLeft" or "BottomRight":
@@ -775,6 +779,7 @@ public sealed class ApiServer : IDisposable
             parsed.OtherMinEx = Math.Max(0, parsed.OtherMinEx);
             parsed.MinQuantity = Math.Clamp(parsed.MinQuantity, 0, 100000);
             parsed.League = (parsed.League ?? "").Trim();
+            parsed.ExtraPriceTypes = (parsed.ExtraPriceTypes ?? "").Trim();
             parsed.Categories = (parsed.Categories ?? new())
                 .Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList();
             g = parsed;

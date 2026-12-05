@@ -25,7 +25,7 @@ public readonly record struct SelectedPath(int ColorSlot, IReadOnlyList<(int x, 
 /// (width + packed 0xAARRGGBB fill/border colors) was resolved once when the entity set was built; only
 /// <see cref="World"/> + <see cref="Frac"/> are refreshed live every render frame (cheap per-entity reads)
 /// so the bar tracks the moving monster smoothly. The renderer just projects + fills.</summary>
-public readonly record struct HpBarTarget(Vector3 World, float Frac, float Width, uint Fill, float BorderWidth, uint Border);
+public readonly record struct HpBarTarget(Vector3 World, float Frac, float Width, uint Fill, float BorderWidth, uint Border, string? Warn = null);
 
 /// <summary>A priced ground-item label drawn over the in-world loot icon. <see cref="World"/> is the
 /// dropped item's world position (projected via the camera matrix, like HP bars). <see cref="Name"/> is
@@ -236,4 +236,7 @@ public sealed record RenderContext(
     bool ZoomPanelEnabled = false,
     float ZoomPanelScale = 0.25f,
     float ZoomPanelSize = 360f,
-    string ZoomPanelCorner = "TopRight");
+    string ZoomPanelCorner = "TopRight",
+    // Leveling HUD line beside the nav menu (XP multiplier, act timer); null = hidden. Tier 0 normal, 1 warn, 2 bad.
+    string? HudLine = null,
+    int HudTier = 0);

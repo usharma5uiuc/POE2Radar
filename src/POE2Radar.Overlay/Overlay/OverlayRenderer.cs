@@ -576,8 +576,19 @@ public sealed class OverlayRenderer : IDisposable
                 _bStyle.Color = ColorFromU(t.Border);
                 rt.DrawRectangle(barRect, _bStyle, t.BorderWidth);
             }
+            if (t.Warn is { } warn)
+            {
+                // Dangerous-mod tags just above the bar, centred, on a dark backing so they read over any scene.
+                var tw = warn.Length * 6.6f + 8f;
+                var tRect = new Vortice.RawRectF(sx - tw / 2f, by - 17f, sx + tw / 2f, by - 2f);
+                rt.FillRectangle(tRect, _bPanel!);
+                _bStyle.Color = ColDanger;
+                rt.DrawText(warn, _tf!, new Rect(tRect.Left + 4f, tRect.Top, tRect.Right, tRect.Bottom), _bStyle, DrawTextOptions.Clip);
+            }
         }
     }
+
+    private static readonly Color4 ColDanger = new(1f, 0.4f, 0.3f, 1f);
 
     /// <summary>
     /// Priced unique ground-item labels drawn over their in-world loot icons (projected via the camera
@@ -1269,6 +1280,22 @@ public sealed class OverlayRenderer : IDisposable
                 sel ? _bPlayer! : _bOther!, DrawTextOptions.Clip);
             _legendRowRects.Add((bRect, "corner:" + c));
             bx += bw + 4f;
+        }
+
+        // Leveling HUD (XP multiplier, act timer): its own box beside the header, on the side facing the screen.
+        if (ctx.HudLine is { Length: > 0 } hud)
+        {
+            var hw = hud.Length * 7.3f + 10f;
+            var hx = isRight ? left - 6f - hw : left + panelW + 6f;
+            var hRect = new Vortice.RawRectF(hx, headerY, hx + hw, headerY + NavHeaderH - 2f);
+            rt.FillRectangle(hRect, _bPanel!);
+            _bStyle!.Color = ctx.HudTier switch
+            {
+                2 => new Color4(1f, 0.35f, 0.3f, 1f),
+                1 => new Color4(1f, 0.75f, 0.2f, 1f),
+                _ => _bText!.Color,
+            };
+            rt.DrawText(hud, _tf!, new Rect(hRect.Left + 5f, headerY + 2f, hRect.Right, headerY + NavHeaderH), _bStyle, DrawTextOptions.Clip);
         }
 
         if (!expanded) return;

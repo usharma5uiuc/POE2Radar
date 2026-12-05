@@ -661,6 +661,8 @@ internal static class DashboardHtml
             <div class="row"><div class="rl hint-row">These apply to <b>everything priced</b> below &mdash; ground loot, hover, monolith &amp; ritual rewards. Prices come from poe.ninja for the detected league.</div></div>
             <div class="row"><div class="rl">Price league<small>leave blank to auto-detect your league (HC/SC/Standard) from the game</small></div>
               <input class="numin" type="text" id="giLeague" data-gi="league" placeholder="auto-detect" style="width:200px"></div>
+            <div class="row"><div class="rl">Extra price categories<small>comma separated poe.ninja types for a new league mechanic (the <code>type=</code> value poe.ninja requests on that economy page, see the browser network tab); their drops always get labels</small></div>
+              <input class="numin" type="text" data-gi="extraPriceTypes" placeholder="e.g. NewMechanic" style="width:200px"></div>
             <div class="row"><div class="rl">Low-listing warning<small>flag a price backed by fewer than N live listings with a &ldquo;?&rdquo; (possible mislisting). 0 = never flag</small></div>
               <input class="numin" type="number" step="1" min="0" data-gi="minQuantity"></div>
             <div class="row"><div class="rl hint-row">Pricing status: <span id="priceStatus" style="color:var(--ink-dim)">&mdash;</span></div></div>
@@ -796,6 +798,8 @@ const CC_FEATURES=[
   ['drawAllLandmarkPaths','Navigation','Route every landmark','draw a route to every landmark, not only selected ones',true],
   ['useCuratedLandmarks','Navigation','Curated landmark names','community labels for bosses, rewards, exits',true],
   ['campaignMode','Navigation','Campaign guidance','route to the next campaign area exit automatically',true],
+  ['showLevelingHud','Navigation','Leveling HUD','XP penalty for this area; act timer with campaign guidance on',true],
+  ['showDangerMods','Radar','Dangerous mod tags','red tags over rare/unique HP bars (volatile, proximal, flask drain...)',true],
   ['groundItems.enabled','Pricing','Ground item values','price labels on dropped items',true],
   ['hoverPrice.enabled','Pricing','Hover price chip','price next to the hovered item',true],
   ['monoliths.enabled','Pricing','Monolith rewards','runeshape monolith reward overlay',true],

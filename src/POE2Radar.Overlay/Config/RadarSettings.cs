@@ -40,6 +40,11 @@ public sealed class RadarSettings
     // Campaign guidance (5.4): select the exit toward the next main-path campaign area as nav target 0.
     // Visited areas per character persist in config/campaign_progress.json.
     public bool CampaignMode { get; set; } = false;
+    // Leveling HUD next to the POE2Radar menu: XP multiplier for this area vs your level, plus (with campaign
+    // mode) in-game time per act and your best for that act.
+    public bool ShowLevelingHud { get; set; } = true;
+    // Red tags over rare/unique HP bars for dangerous monster mods (volatile, proximal, flask drain, ...).
+    public bool ShowDangerMods { get; set; } = true;
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.
     public bool ShowPlayerBlip { get; set; } = true;
 
@@ -467,6 +472,9 @@ public sealed class GroundItemSettings
     // reads as uncertain. A reported volume of 0 = "no volume data" (many legit fungibles), never flagged.
     public int MinQuantity { get; set; } = 2;
     public string League { get; set; } = "";             // SHARED price league (ground + hover); blank = auto-detect current league
+    // Extra poe.ninja categories, comma separated (e.g. a new league mechanic's currency type), fetched on top
+    // of the built-in lists so a new league needs no rebuild. Their drops always get ground labels.
+    public string ExtraPriceTypes { get; set; } = "";
     // Draw the value chip ON the game's own loot tag (game-computed rect → no projection, no jitter) for
     // everything the game already names (currency/runes/essences/fragments/identified uniques), matched by
     // the tag's text. UNIDENTIFIED uniques (name hidden by the game) always use the world-projected reveal.

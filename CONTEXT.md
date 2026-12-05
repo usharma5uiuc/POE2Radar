@@ -57,3 +57,19 @@ Decisions / gotchas:
   removed/reset), releases every target/factory resource (`ReleaseDeviceResources`, also used by Dispose),
   then `OverlayWindow.RecreateDevice()` once a second until it succeeds. Any new cached D2D resource in the
   renderer must be added to `ReleaseDeviceResources`.
+- Leveling HUD: `ZoneGuide.XpMultiplier` uses the reported PoE2 safe band (3 + level/16) and PoE1's fall-off
+  curve, which GGG has not published for PoE2: the percent is approximate. No 95+ penalty. Act times are
+  in-game seconds per act per "league/character" (`config/campaign_times.json`), only with campaign mode on;
+  world-tick gaps over 5 s are dropped. "Best" = fastest run of that act by any character that reached the next act.
+- Campaign rewards: a curated label whose parenthesized part contains Passive/Res/Spirit/Life/Jeweller/Ascend is
+  a reward. Selected once per area visit (a manual deselect sticks), nearest landmark per reward text. "Claimed"
+  = came within 25 grid cells (not a quest-flag read); stored as `reward:<area>:<text>` in the character's
+  campaign_progress set. Rewards with no curated label (e.g. Act 2 Deshar letter, Jungle Ruins Silverfist) are
+  not covered until someone labels the tile.
+- Danger tags: `RadarApp.DangerMods` maps monster mod-id prefixes (from the live catalog, known_mods.json) to
+  short tags, shown over rare/unique HP bars. Extend the table as new ids appear.
+- Extra price categories: `PriceBook.SetExtraTypes` (comma list from settings); "Unique*" goes to the stash
+  endpoint, the rest to exchange. `CategoryGroup` now returns unknown types as themselves, and extra types bypass
+  the ground category toggles.
+- API server is single-threaded (one HttpListener loop); every handler is cheap except `/api/tiles` (bounded
+  bulk read, cached per area). A slow handler would block all others.

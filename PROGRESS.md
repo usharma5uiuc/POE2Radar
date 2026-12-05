@@ -1,6 +1,13 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-04, final):** every item in `HANDOFF_FEATURES.md` is DONE and pushed (`main` ==
+**Start here (2026-12-05):** campaign/QoL batch (one commit after 35c80a2): extra price categories from settings
+(`groundItems.extraPriceTypes`), leveling HUD (XP multiplier + per-act timer, `showLevelingHud`), campaign reward
+targets (curated labels with a permanent reward in parentheses), dangerous-mod tags over rare/unique HP bars
+(`showDangerMods`). The "15 s API stall during a zone load" was an overlay restart (new PID at 3:52:34, first reply
+3:52:35), not a stall; no change. Height terrain offsets matched live once (delta 0.00 at the lowest point of a
+zone); one more reading on high ground confirms them. New checklist items 26-29. Earlier state below.
+
+**Earlier (2026-12-04, final):** every item in `HANDOFF_FEATURES.md` is DONE and pushed (`main` ==
 `optimizations`): 00fccf3 health check + OR codes; 81ae1f5 override file; d26f9c0 Research
 `--recover-all`; 74f1432 Recover/Map check backend + publish ships `publish\research\`; ddd9ad7 Control
 Center tab; 3fa394f height-adjusted terrain (5.5); 00a0028 zoom panel (5.3); 72b07d4 campaign guidance (5.4);
@@ -104,3 +111,11 @@ upstream v0.18.0 in the same map.
 25. Device loss (optional): with the overlay drawing, press Win+Ctrl+Shift+B (graphics driver reset). Console
     prints "Renderer: GPU device lost ..." then "Renderer: device recreated."; the overlay comes back
     without a restart. In Keth (Act 2), campaign mode should select a stairs exit to The Lost City.
+26. Extra price categories: Value tab, "Extra price categories" = a poe.ninja type; status reloads with more items.
+27. Leveling HUD: box beside the POE2Radar chip shows "XP 100%" in band, amber/red when over/under-levelled; none
+    in town. With campaign mode on it adds "Act N m:ss" and, after a finished run of that act, "(best m:ss)".
+    Times persist in `config\campaign_times.json`; gaps over 5 s (loads) are not counted.
+28. Campaign rewards: in e.g. Clearfell (G1_2) Beira is selected after the exit; walking within 25 cells logs
+    "Campaign: reward reached" and drops the target; it is not offered again for that character.
+29. Danger tags: rares/uniques with volatile, proximal, flask-drain, on-death ground etc. show red tags above
+    their HP bar; toggle "Dangerous mod tags" in Control Center.

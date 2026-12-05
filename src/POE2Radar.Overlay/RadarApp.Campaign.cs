@@ -26,11 +26,16 @@ public sealed partial class RadarApp
         {
             _campaignArea = (areaInstance, areaHash);
             _campaignPlaced = false;
+            _rewardsOffered.Clear();
+            if (_actTimes is not null) SaveActTimes();
+            _campaignChar = _live.LeagueName(areaInstance) + "/" + _live.PlayerName(localPlayer);
             // Load the character's set in every area; record only main-path areas and towns.
-            MarkVisited(_live.LeagueName(areaInstance) + "/" + _live.PlayerName(localPlayer), areaCode,
+            MarkVisited(_campaignChar, areaCode,
                 CampaignGuide.Shared.IndexOf(areaCode) >= 0 || ZoneGuide.Shared.Area(areaCode) is { Town: true });
         }
-        if (_campaignPlaced || areaCode.Length == 0) return;
+        if (areaCode.Length == 0) return;
+        UpdateCampaignRewards(areaCode, player);
+        if (_campaignPlaced) return;
 
         if (CampaignGuide.Shared.Next(areaCode, _campaignVisited) is not { } next)
         {
@@ -68,6 +73,104 @@ public sealed partial class RadarApp
         Console.WriteLine($"Campaign: {_campaignStatus}");
     }
 
+    // ── Permanent rewards: curated labels carry them in parentheses, e.g. "Beira of the Rotten (10% Cold Res)". ──
+    private static readonly string[] RewardWords = ["Passive", "Res", "Spirit", "Life", "Jeweller", "Ascend"];
+    private const float RewardClaimRadius = 25f;                 // grid cells from the landmark centre
+    private readonly HashSet<string> _rewardsOffered = [];       // reward keys selected once this area visit
+
+    /// <summary>Selects each unclaimed permanent-reward landmark in the area (after the exit), once per visit, so
+    /// a manual deselect sticks. Reaching it marks the reward claimed for this character and drops the target.</summary>
+    private void UpdateCampaignRewards(string areaCode, NumVec2 player)
+    {
+        // One target per reward (two labels can share one, e.g. Crowbell Start / Arena): the nearest landmark.
+        var nearest = new Dictionary<string, Poe2Live.Landmark>();
+        foreach (var lm in _landmarks)
+        {
+            if (lm.CuratedName is not { } label) continue;
+            var open = label.IndexOf('(');
+            if (open < 0) continue;
+            var reward = label[(open + 1)..].TrimEnd(')', ' ');
+            if (!RewardWords.Any(w => reward.Contains(w, StringComparison.Ordinal))) continue;
+            var key = $"reward:{areaCode}:{reward}";
+            if (_campaignVisited.Contains(key)) continue;
+            if (!nearest.TryGetValue(key, out var cur) || NumVec2.DistanceSquared(lm.Center, player) < NumVec2.DistanceSquared(cur.Center, player))
+                nearest[key] = lm;
+        }
+        foreach (var (key, lm) in nearest)
+        {
+            var id = "t:" + lm.Key;
+            // ponytail: "claimed" = walked within RewardClaimRadius of the landmark, not a read of the quest flag;
+            // walking past an arena without the kill counts too. Read the quest state if that misleads.
+            if (NumVec2.Distance(lm.Center, player) < RewardClaimRadius)
+            {
+                RecordCampaign(_campaignChar, key);
+                lock (_navLock) _selectedIds.Remove(id);
+                Console.WriteLine($"Campaign: reward reached ({key[7..]})");
+                continue;
+            }
+            if (!_rewardsOffered.Add(key)) continue;
+            lock (_navLock)
+            {
+                if (_selectedIds.Contains(id) || _selectedIds.Count >= MaxSelectedTargets) continue;
+                _selectedIds.Insert(Math.Min(1, _selectedIds.Count), id);
+            }
+            Console.WriteLine($"Campaign: reward target {lm.CuratedName}");
+        }
+    }
+
+    // ── Leveling HUD: XP multiplier + in-game time per act (config/campaign_times.json, "league/name" -> act -> s). ──
+    private static string TimesFile => Path.Combine(Path.GetDirectoryName(RadarSettings.FilePath)!, "campaign_times.json");
+    private Dictionary<string, Dictionary<int, double>>? _actTimes;
+    private string _campaignChar = "";
+    private long _hudLastMs;
+    private DateTime _timesSavedUtc;
+    private volatile string? _hudLine;
+    private volatile int _hudTier;
+
+    private void UpdateLevelingHud(string areaCode, int areaLevel)
+    {
+        var nowMs = Environment.TickCount64;
+        var dt = (nowMs - _hudLastMs) / 1000.0;
+        _hudLastMs = nowMs;
+        if (!_settings.ShowLevelingHud) { _hudLine = null; return; }
+
+        // No monsters in town, so no XP figure there (it would read as a false over-level warning).
+        var town = ZoneGuide.Shared.Area(areaCode) is { Town: true } || areaCode.Contains("Hideout", StringComparison.OrdinalIgnoreCase);
+        var xp = town ? 1 : ZoneGuide.XpMultiplier(_charLevel, areaLevel);
+        var line = town ? "" : $"XP {xp * 100:0}%";
+        if (_settings.CampaignMode && _campaignChar.Length > 0 && ZoneGuide.Shared.Area(areaCode) is { Act: > 0 } area)
+        {
+            _actTimes ??= LoadActTimes();
+            if (!_actTimes.TryGetValue(_campaignChar, out var mine)) _actTimes[_campaignChar] = mine = [];
+            // ponytail: gaps over 5 s between world ticks (loading screens, game hung) are not counted, so the
+            // timer is "in-game time minus long loads"; count them if you want wall-clock splits.
+            if (dt is > 0 and < 5) mine[area.Act] = mine.GetValueOrDefault(area.Act) + dt;
+            line += $"{(line.Length > 0 ? " | " : "")}Act {area.Act} {Clock(mine.GetValueOrDefault(area.Act))}";
+            // Best = fastest finished run of this act (a later act was started) over every character.
+            var best = _actTimes.Values.Where(t => t.ContainsKey(area.Act + 1) && t.ContainsKey(area.Act))
+                .Select(t => t[area.Act]).DefaultIfEmpty(0).Min();
+            if (best > 0) line += $" (best {Clock(best)})";
+            if (DateTime.UtcNow - _timesSavedUtc > TimeSpan.FromSeconds(30)) SaveActTimes();
+        }
+        _hudLine = line;
+        _hudTier = xp >= 0.999 ? 0 : xp >= 0.7 ? 1 : 2;
+    }
+
+    private static string Clock(double s) => TimeSpan.FromSeconds(s).ToString(s >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
+
+    private static Dictionary<string, Dictionary<int, double>> LoadActTimes()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, Dictionary<int, double>>>(File.ReadAllText(TimesFile)) ?? []; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return []; }
+    }
+
+    private void SaveActTimes()
+    {
+        _timesSavedUtc = DateTime.UtcNow;
+        try { File.WriteAllText(TimesFile, JsonSerializer.Serialize(_actTimes)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Act times not saved: {ex.Message}"); }
+    }
+
     private void MarkVisited(string character, string areaCode, bool record)
     {
         if (_campaignAll is null)
@@ -86,8 +189,14 @@ public sealed partial class RadarApp
             _campaignAll[character] = visited;
         }
         _campaignVisited = new HashSet<string>(visited, StringComparer.OrdinalIgnoreCase);
-        if (!record || !visited.Add(areaCode)) return;
-        _campaignVisited.Add(areaCode);
+        if (record) RecordCampaign(character, areaCode);
+    }
+
+    /// <summary>Adds an area code or reward key to the character's saved progress and writes the file.</summary>
+    private void RecordCampaign(string character, string entry)
+    {
+        if (_campaignAll is null || !_campaignAll.TryGetValue(character, out var visited) || !visited.Add(entry)) return;
+        _campaignVisited.Add(entry);
         try { File.WriteAllText(CampaignFile, JsonSerializer.Serialize(_campaignAll)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Campaign progress not saved: {ex.Message}"); }
     }

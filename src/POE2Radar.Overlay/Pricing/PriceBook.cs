@@ -120,6 +120,24 @@ public sealed class PriceBook
         _lastFetchUtc = _retryAtUtc = DateTime.MinValue; // force the next RefreshIfDue to re-fetch
     }
 
+    private string[] _extraTypes = [];
+
+    /// <summary>Extra poe.ninja categories from settings (comma separated), for a new league mechanic's
+    /// currency that the built-in lists don't know yet. "Unique*" names use the stash endpoint, the rest the
+    /// exchange one. Built-in names are ignored. Triggers a re-fetch when the set changes.</summary>
+    public void SetExtraTypes(string? csv)
+    {
+        var v = (csv ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(t => !ExchangeTypes.Contains(t, StringComparer.OrdinalIgnoreCase) && !UniqueTypes.Contains(t, StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (v.SequenceEqual(_extraTypes, StringComparer.OrdinalIgnoreCase)) return;
+        _extraTypes = v;
+        _lastFetchUtc = _retryAtUtc = DateTime.MinValue;
+    }
+
+    /// <summary>True for a category that came from <see cref="SetExtraTypes"/>.</summary>
+    public bool IsExtraType(string category) => _extraTypes.Contains(category, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Report the league read from game memory (Poe2Live.LeagueName, e.g. "HC Runes of Aldur").
     /// When no manual override is set, this is what we price against — it disambiguates the softcore vs
     /// hardcore league that poe2scout reports both as current. Triggers a re-fetch when it changes.</summary>
@@ -214,6 +232,13 @@ public sealed class PriceBook
                 await FetchExchangeAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
             foreach (var type in UniqueTypes)
                 await FetchUniquesAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
+            foreach (var type in _extraTypes)
+            {
+                if (type.StartsWith("Unique", StringComparison.OrdinalIgnoreCase))
+                    await FetchUniquesAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
+                else
+                    await FetchExchangeAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
+            }
 
             if (byArt.Count == 0 && byName.Count == 0) { FetchFailed($"no prices for '{league}' yet", league); return; }
 
