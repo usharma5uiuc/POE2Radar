@@ -90,9 +90,15 @@ public static class JunkFilter
     {
         if (string.IsNullOrEmpty(metadata))
             return false;
+        // Memoized: the renderer asks per entity per frame and the metadata set per area is small.
+        if (Cache.TryGetValue(metadata, out var hit)) return hit;
+        var junk = false;
         foreach (var p in JunkPatterns)
-            if (metadata.Contains(p, StringComparison.OrdinalIgnoreCase))
-                return true;
-        return false;
+            if (metadata.Contains(p, StringComparison.OrdinalIgnoreCase)) { junk = true; break; }
+        if (Cache.Count >= 8192) Cache.Clear();
+        Cache[metadata] = junk;
+        return junk;
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Cache = new();
 }

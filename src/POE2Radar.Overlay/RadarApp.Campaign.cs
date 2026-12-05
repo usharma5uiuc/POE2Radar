@@ -74,24 +74,37 @@ public sealed partial class RadarApp
     }
 
     // ── Permanent rewards: curated labels carry them in parentheses, e.g. "Beira of the Rotten (10% Cold Res)". ──
-    private static readonly string[] RewardWords = ["Passive", "Res", "Spirit", "Life", "Jeweller", "Ascend"];
+    private static readonly string[] RewardWords = ["Passive", "Res", "Spirit", "Life", "Mana", "Jeweller", "Ascend", "Buff"];
     private const float RewardClaimRadius = 25f;                 // grid cells from the landmark centre
     private readonly HashSet<string> _rewardsOffered = [];       // reward keys selected once this area visit
+    private IReadOnlyList<Poe2Live.Landmark>? _rewardSource;      // the landmark list _rewardLandmarks was parsed from
+    private readonly List<(Poe2Live.Landmark Lm, string Key)> _rewardLandmarks = [];
 
     /// <summary>Selects each unclaimed permanent-reward landmark in the area (after the exit), once per visit, so
     /// a manual deselect sticks. Reaching it marks the reward claimed for this character and drops the target.</summary>
     private void UpdateCampaignRewards(string areaCode, NumVec2 player)
     {
+        // Parse the reward landmarks once per landmark list (Poe2Live caches it per area), not every tick.
+        if (!ReferenceEquals(_rewardSource, _landmarks))
+        {
+            _rewardSource = _landmarks;
+            _rewardLandmarks.Clear();
+            foreach (var lm in _landmarks)
+            {
+                if (lm.CuratedName is not { } label) continue;
+                var open = label.IndexOf('(');
+                if (open < 0) continue;
+                var reward = label[(open + 1)..].TrimEnd(')', ' ');
+                if (RewardWords.Any(w => reward.Contains(w, StringComparison.Ordinal)))
+                    _rewardLandmarks.Add((lm, $"reward:{areaCode}:{reward}"));
+            }
+        }
+        if (_rewardLandmarks.Count == 0) return;
+
         // One target per reward (two labels can share one, e.g. Crowbell Start / Arena): the nearest landmark.
         var nearest = new Dictionary<string, Poe2Live.Landmark>();
-        foreach (var lm in _landmarks)
+        foreach (var (lm, key) in _rewardLandmarks)
         {
-            if (lm.CuratedName is not { } label) continue;
-            var open = label.IndexOf('(');
-            if (open < 0) continue;
-            var reward = label[(open + 1)..].TrimEnd(')', ' ');
-            if (!RewardWords.Any(w => reward.Contains(w, StringComparison.Ordinal))) continue;
-            var key = $"reward:{areaCode}:{reward}";
             if (_campaignVisited.Contains(key)) continue;
             if (!nearest.TryGetValue(key, out var cur) || NumVec2.DistanceSquared(lm.Center, player) < NumVec2.DistanceSquared(cur.Center, player))
                 nearest[key] = lm;
@@ -126,6 +139,8 @@ public sealed partial class RadarApp
     private DateTime _timesSavedUtc;
     private volatile string? _hudLine;
     private volatile int _hudTier;
+    private int _bestFor = -1;
+    private double _bestTime;
 
     private void UpdateLevelingHud(string areaCode, int areaLevel)
     {
@@ -146,9 +161,15 @@ public sealed partial class RadarApp
             // timer is "in-game time minus long loads"; count them if you want wall-clock splits.
             if (dt is > 0 and < 5) mine[area.Act] = mine.GetValueOrDefault(area.Act) + dt;
             line += $"{(line.Length > 0 ? " | " : "")}Act {area.Act} {Clock(mine.GetValueOrDefault(area.Act))}";
-            // Best = fastest finished run of this act (a later act was started) over every character.
-            var best = _actTimes.Values.Where(t => t.ContainsKey(area.Act + 1) && t.ContainsKey(area.Act))
-                .Select(t => t[area.Act]).DefaultIfEmpty(0).Min();
+            // Best = fastest finished run of this act (a later act was started) over every character. Only changes
+            // when some character enters a new act, so it is recomputed on act change, not every tick.
+            if (_bestFor != area.Act)
+            {
+                _bestFor = area.Act;
+                _bestTime = _actTimes.Values.Where(t => t.ContainsKey(area.Act + 1) && t.ContainsKey(area.Act))
+                    .Select(t => t[area.Act]).DefaultIfEmpty(0).Min();
+            }
+            var best = _bestTime;
             if (best > 0) line += $" (best {Clock(best)})";
             if (DateTime.UtcNow - _timesSavedUtc > TimeSpan.FromSeconds(30)) SaveActTimes();
         }

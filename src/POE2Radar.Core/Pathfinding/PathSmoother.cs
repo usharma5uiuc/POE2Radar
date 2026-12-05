@@ -28,7 +28,7 @@ public static class PathSmoother
             {
                 var dx = path[i].X - path[current].X;
                 var dy = path[i].Y - path[current].Y;
-                if (MathF.Sqrt(dx * dx + dy * dy) > MaxSegmentLengthGrid) continue;
+                if (dx * dx + dy * dy > MaxSegmentLengthGrid * MaxSegmentLengthGrid) continue;
                 if (HasLineOfSight(pf, path[current], path[i], minWalkable))
                 {
                     farthest = i;

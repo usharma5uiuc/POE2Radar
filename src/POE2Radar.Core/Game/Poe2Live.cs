@@ -1222,6 +1222,28 @@ public sealed class Poe2Live
     /// <see cref="Poe2Offsets.Ritual.TileSlotItem"/> (+0x4F8); ALL are present with no hover. Returns empty
     /// when the shop is closed — gated on a shop-signature text element, so it's cheap when not shopping.
     /// World thread (resolves item components via the per-area cache). See the ritual-rewards RE notes.</summary>
+    private const int RitualScanMs = 250;   // shop-closed re-scan period; opening shows rewards within ~1/4 s
+    private nint _ritualSig;
+    private DateTime _ritualNextScanUtc;
+
+    private static bool IsRitualSignature(string t) =>
+        t.Length >= 6 && (t.Contains("Rituals Remaining", StringComparison.OrdinalIgnoreCase)
+                          || t.Contains("tribute to the king", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>True when <paramref name="el"/> and every ancestor below <paramref name="root"/> has the visible bit
+    /// (a closed window can leave its children's own bits set).</summary>
+    private bool VisibleToRoot(nint el, nint root)
+    {
+        const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
+        for (var depth = 0; depth < 32 && el != 0; depth++)
+        {
+            if (el == root) return true;
+            if (!_reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags) || (flags & visBit) == 0) return false;
+            el = Ptr(el + Poe2.UiElement.Parent);
+        }
+        return false;
+    }
+
     public List<RitualReward> ReadRitualRewards(nint inGameState, float winW, float winH)
     {
         var result = new List<RitualReward>();
@@ -1229,28 +1251,34 @@ public sealed class Poe2Live
         if (uiRoot == 0) return result;
         const uint visBit = 1u << Poe2.UiElement.FlagVisibleBit;
 
-        // 1) Confirm the shop is open + find a signature text element. BFS the VISIBLE tree (invisible
-        //    subtrees pruned → cheap); the signature only renders while the tribute shop is up.
+        // 1) Confirm the shop is open + find a signature text element. Fast path: last tick's signature element,
+        //    still visible all the way up to the root and still carrying the text (~a dozen reads). Otherwise BFS
+        //    the VISIBLE tree (invisible subtrees pruned), at most every RitualScanMs: this used to run every world
+        //    tick with the shop closed, reading flags + children + text of every visible UI element 30x a second.
         nint sigEl = 0;
-        var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
-        var visited = new HashSet<nint>();
-        while (queue.Count > 0 && visited.Count < 20000)
+        if (_ritualSig != 0 && VisibleToRoot(_ritualSig, uiRoot) && IsRitualSignature(ReadStdWString(_ritualSig + Poe2.UiElement.Text)))
+            sigEl = _ritualSig;
+        else
         {
-            var el = queue.Dequeue();
-            if (el == 0 || !visited.Add(el)) continue;
-            var visible = _reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags) && (flags & visBit) != 0;
-            if (!visible && el != uiRoot) continue;             // prune invisible subtree
-            if (ChildSpan(el, out var f, out var nn))
-                for (long k = 0; k < nn; k++) queue.Enqueue(Ptr(f + (nint)(k * 8)));
-            if (sigEl == 0)
+            _ritualSig = 0;
+            var now = DateTime.UtcNow;
+            if (now < _ritualNextScanUtc) return result;
+            _ritualNextScanUtc = now.AddMilliseconds(RitualScanMs);
+            var queue = new Queue<nint>(); queue.Enqueue(uiRoot);
+            var visited = new HashSet<nint>();
+            while (queue.Count > 0 && visited.Count < 20000 && sigEl == 0)
             {
-                var t = ReadStdWString(el + Poe2.UiElement.Text);
-                if (t.Length >= 6 && (t.Contains("Rituals Remaining", StringComparison.OrdinalIgnoreCase)
-                                      || t.Contains("tribute to the king", StringComparison.OrdinalIgnoreCase)))
-                    sigEl = el;
+                var el = queue.Dequeue();
+                if (el == 0 || !visited.Add(el)) continue;
+                var visible = _reader.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var flags) && (flags & visBit) != 0;
+                if (!visible && el != uiRoot) continue;             // prune invisible subtree
+                if (ChildSpan(el, out var f, out var nn))
+                    for (long k = 0; k < nn; k++) queue.Enqueue(Ptr(f + (nint)(k * 8)));
+                if (IsRitualSignature(ReadStdWString(el + Poe2.UiElement.Text))) sigEl = el;
             }
+            if (sigEl == 0) return result;   // shop closed
+            _ritualSig = sigEl;
         }
-        if (sigEl == 0) return result;   // shop closed
 
         // 2) Walk UP from the signature element; at each ancestor look among its DIRECT children for the
         //    reward grid (a container of item-slot tiles). Grid + signature share the shop-window ancestor;

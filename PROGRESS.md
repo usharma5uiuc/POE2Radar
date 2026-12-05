@@ -1,6 +1,12 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-05):** campaign/QoL batch (one commit after 35c80a2): extra price categories from settings
+**Start here (2026-12-05, later):** reward labels + runtime pass (commit after b9fbd29). 13 curated labels gained
+their reward text (28 reward spots now, Acts 1-4 + interludes); reward words add Mana and Buff. Runtime: display-rule
+and junk-filter results memoized (render thread no longer scans every rule per entity per frame); ritual shop
+search no longer walks the whole visible UI tree every world tick when closed (cached signature, 4 Hz re-scan);
+reward-label parsing and best act time cached. Checklist item 30.
+
+**Earlier 2026-12-05:** campaign/QoL batch (one commit after 35c80a2): extra price categories from settings
 (`groundItems.extraPriceTypes`), leveling HUD (XP multiplier + per-act timer, `showLevelingHud`), campaign reward
 targets (curated labels with a permanent reward in parentheses), dangerous-mod tags over rare/unique HP bars
 (`showDangerMods`). The "15 s API stall during a zone load" was an overlay restart (new PID at 3:52:34, first reply
@@ -119,3 +125,6 @@ upstream v0.18.0 in the same map.
     "Campaign: reward reached" and drops the target; it is not offered again for that character.
 29. Danger tags: rares/uniques with volatile, proximal, flask-drain, on-death ground etc. show red tags above
     their HP bar; toggle "Dangerous mod tags" in Control Center.
+30. Runtime pass: `/state.perf` readsPerSec with no ritual shop open should be well below the 2026-12-04 ~110k/s;
+    rules edited in the dashboard still apply immediately; opening the Ritual tribute shop still prices rewards
+    within ~1/4 s.

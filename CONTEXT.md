@@ -73,3 +73,13 @@ Decisions / gotchas:
   the ground category toggles.
 - API server is single-threaded (one HttpListener loop); every handler is cheap except `/api/tiles` (bounded
   bulk read, cached per area). A slow handler would block all others.
+- Rule cache: `DisplayRules.Resolve` memoizes per (metadata, mods array reference, state bits) and `ResolveTile`
+  per (path, requireMatch); entries carry the rules generation, so an edit invalidates them. Anything new that
+  `Compiled.Matches` reads must be added to `StateBits` or the key, or the cache serves stale rules.
+  `JunkFilter.IsJunk` is memoized per metadata. Both caches clear at 8192 entries.
+- Ritual rewards: `Poe2Live.ReadRitualRewards` keeps the shop's signature element while it is visible up to the
+  UI root; with the shop closed it BFS-scans at most every 250 ms (was every world tick).
+- Curated reward labels added 2026-12-05 that are inferred from tile names, not checked in game: G2_6 Medallion
+  (Ancient Vows), G2_8 Forgotten Corpses (Final Letter), G3_4 Venom Draught corpse, G4_4_1 Pay respects (Navali
+  mana), P2_1 Bosses (Worm and Scorpion). Not covered: Trial of the Ancestors +2, Khari Crossing Skullmaw 5% life,
+  Journey's End, Arastas bell exalts.

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -86,11 +87,28 @@ public sealed class DisplayRules
     /// </summary>
     public DisplayRule? Resolve(Poe2Live.EntityDot e)
     {
-        var snap = _snapshot;
-        foreach (var c in snap)
-            if (c.Matches(in e)) return c.Rule;
-        return null;
+        // Memoized: every input Matches reads is in the key (metadata, the entity's cached mods array by
+        // reference, and the state flags), so the render thread's per-frame calls are a dictionary hit instead
+        // of a scan over every rule. Entries carry the generation they were computed under; a rules edit bumps
+        // it, so stale ones are recomputed rather than served.
+        var gen = _generation;
+        var key = (e.Metadata ?? "", (object?)e.Mods, StateBits(in e));
+        if (_entityCache.TryGetValue(key, out var hit) && hit.Gen == gen) return hit.Rule;
+        DisplayRule? rule = null;
+        foreach (var c in _snapshot)
+            if (c.Matches(in e)) { rule = c.Rule; break; }
+        if (_entityCache.Count >= CacheCap) _entityCache.Clear();
+        _entityCache[key] = (gen, rule);
+        return rule;
     }
+
+    private const int CacheCap = 8192; // ponytail: clear-all when full; an LRU if areas ever exceed it
+    private readonly ConcurrentDictionary<(string, object?, int), (int Gen, DisplayRule? Rule)> _entityCache = new();
+    private readonly ConcurrentDictionary<(string, bool), (int Gen, DisplayRule? Rule)> _tileCache = new();
+
+    private static int StateBits(in Poe2Live.EntityDot e) =>
+        (int)e.Category << 16 | ((int)e.Rarity + 1) << 8   // Rarity starts at -1 (NonMonster); shift it to 0
+        | (e.IsFriendly ? 1 : 0) | (e.IsAlive ? 2 : 0) | (e.Opened ? 4 : 0) | (e.Poi ? 8 : 0) | (e.IconComplete ? 16 : 0);
 
     /// <summary>
     /// Resolve a terrain TILE path to its first matching enabled rule of the special "Tile" category,
@@ -102,10 +120,14 @@ public sealed class DisplayRules
     /// </summary>
     public DisplayRule? ResolveTile(string path, bool requireMatch)
     {
-        var snap = _snapshot;
-        foreach (var c in snap)
-            if (c.MatchesTile(path, requireMatch)) return c.Rule;
-        return null;
+        var gen = _generation;   // memoized like Resolve: landmarks are drawn every frame, rules rarely change
+        if (_tileCache.TryGetValue((path, requireMatch), out var hit) && hit.Gen == gen) return hit.Rule;
+        DisplayRule? rule = null;
+        foreach (var c in _snapshot)
+            if (c.MatchesTile(path, requireMatch)) { rule = c.Rule; break; }
+        if (_tileCache.Count >= CacheCap) _tileCache.Clear();
+        _tileCache[(path, requireMatch)] = (gen, rule);
+        return rule;
     }
 
     /// <summary>Replace the entire ordered ruleset (used by the API "set whole list" path and by

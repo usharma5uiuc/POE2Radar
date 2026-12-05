@@ -88,7 +88,7 @@
     "Metadata/Terrain/Desert/UnwalkableDune/DunePlatform/Dune_Platform_Feature_01.tdtx:3-y:3": "Raiders Cliffs"
   },
   "G2_2": {
-    "Metadata/Terrain/Desert/Maraketh/TraitorsPassage/TraitorsPassage_Arena_01.tdtx:3-y:3": "Prison of the Disgraced (Djinn Barya)",
+    "Metadata/Terrain/Desert/Maraketh/TraitorsPassage/TraitorsPassage_Arena_01.tdtx:3-y:3": "Prison of the Disgraced (Djinn Barya, Ascendancy)",
     "Metadata/Terrain/Desert/CavePath/Features/Thickwall_Cave_Entrance.tdtx:1-y:0": "The Halani Gates",
     "Metadata/Terrain/Desert/CavePath/Features/cave_entrance_01.tdtx:1-y:5": "The Ardura Caravan",
     "Metadata/Terrain/Desert/CavePath/Features/Landmark_feature_01.tdtx:1-y:0": "Bell Chest (Skill Gem Level 6)"
@@ -130,7 +130,7 @@
     "Metadata/Terrain/Desert/Badlands/Features/MastodonArena_01.tdtx:4-y:5": "Blackrib Pit"
   },
   "G2_6": {
-    "Metadata/Terrain/Desert/UnwalkableDune/Titans/Feature/titan_valley_boss_01.tdtx:8-y:3": "Medallion",
+    "Metadata/Terrain/Desert/UnwalkableDune/Titans/Feature/titan_valley_boss_01.tdtx:8-y:3": "Medallion (Ancient Vows, Buff choice)",
     "Metadata/Terrain/Desert/UnwalkableDune/Titans/Feature/TitanQuest01.tdtx:4-y:6": "Ancient Seal",
     "Metadata/Terrain/Desert/UnwalkableDune/Titans/Feature/TitanQuest02.tdtx:5-y:3": "Ancient Seal",
     "Metadata/Terrain/Desert/UnwalkableDune/Titans/Feature/TitanQuest03.tdtx:5-y:2": "Ancient Seal",
@@ -142,7 +142,7 @@
     "Metadata/Terrain/Desert/CaveTitans/Features/Staircase_Entrance_01.tdtx:2-y:10": "Valley of the Titans"
   },
   "G2_8": {
-    "Metadata/Terrain/Desert/Pillars/Base/Arena/bossroom_02.tdtx:7-y:7": "Forgotten Corpses",
+    "Metadata/Terrain/Desert/Pillars/Base/Arena/bossroom_02.tdtx:7-y:7": "Forgotten Corpses (Final Letter, +2 Passive)",
     "Metadata/Terrain/Desert/Pillars/Base/PillarBase_CartTransition_01.tdtx:1-y:0": "The Ardura Caravan",
     "Metadata/Terrain/Desert/Pillars/Base/PillarBaseWide_StairsUp_01.tdtx:3-y:1": "Path of Mourning"
   },
@@ -202,7 +202,7 @@
   },
   "G3_4": {
     "Metadata/Terrain/Jungle/AreaTransitions/SnakePit_to_JungleDepths.tdtx:4-y:4": "Jungle Ruins",
-    "Metadata/Terrain/Dungeon/NextFeatures/dungeon_altar_v01_01.tdtx:0-y:0": "Quest close - passive effects"
+    "Metadata/Terrain/Dungeon/NextFeatures/dungeon_altar_v01_01.tdtx:0-y:0": "Venom Draught corpse (Buff choice)"
   },
   "G3_5": {
     "Metadata/Terrain/Jungle/JungleExterior/AreaTransitions/Observatory_Entrance_01.tdtx:8-y:0": "Deadly Nest",
@@ -299,11 +299,11 @@
     "Metadata/Terrain/Islands/Tiles/CoralDungeon/Features/SirenCoveEntrance_01.tdtx:0-y:0": "Whakapanu Island"
   },
   "G4_4_1": {
-    "Metadata/Terrain/Islands/Tiles/CoralDungeon/Thickwall/CoralSinkhole/Arena/SudokuArena_03.tdtx:20-y:7": "Pay respects at end",
+    "Metadata/Terrain/Islands/Tiles/CoralDungeon/Thickwall/CoralSinkhole/Arena/SudokuArena_03.tdtx:20-y:7": "Pay respects at end (5% Max Mana)",
     "Metadata/Terrain/Islands/Tiles/CoralDungeon/Features/Spiral_Eighths/Sinkhole_Spiral_QuarterHeight_WalkableHalf_01.tdtx:4-y:4": "Hall of the dead"
   },
   "G4_4_2": {
-    "Metadata/Terrain/Islands/Tiles/HallsOfTheDead/CaveWall/Halls_CaveWall_Hinekora_Door_01.tdtx:0-y:0": "3 Test Areas",
+    "Metadata/Terrain/Islands/Tiles/HallsOfTheDead/CaveWall/Halls_CaveWall_Hinekora_Door_01.tdtx:0-y:0": "3 Test Areas (+5 Res or Stat tattoos)",
     "Metadata/Terrain/Islands/Tiles/CoralDungeon/Thickwall/CoralSinkhole/Arena/YamaArena_01.tdtx:0-y:0": "Boss - Yama"
   },
   "G4_7": {
@@ -313,7 +313,7 @@
   "G4_5_1": {
     "Metadata/Terrain/Islands/Tiles/Prison/Features/dungeon_prison_entrance_down_v01_01.tdtx:0-y:0": "Dungeon entrance down",
     "Metadata/Terrain/Islands/Tiles/Prison/Features/prison_armoury_01.tdtx:0-y:0": "Armoury",
-    "Metadata/Terrain/Islands/Tiles/Prison/Features/dungeon_prison_chapel_01.tdtx:0-y:0": "Flask buff - Need key"
+    "Metadata/Terrain/Islands/Tiles/Prison/Features/dungeon_prison_chapel_01.tdtx:0-y:0": "Goddess of Justice (Flask Buff, needs key)"
   },
   "G4_5_2": {
     "Metadata/Terrain/Islands/Tiles/Prison/Features/LowerPrison/Maximumprison.tdtx:0-y:0": "Boss",
@@ -358,7 +358,7 @@
     "Metadata/Terrain/Interlude/Part1/P1_4/Holton_Estate_Transition_01.tdtx:10-y:1": "Holten Estate"
   },
   "P1_5": {
-    "Metadata/Terrain/Interlude/Part1/P1_5/Holten_Prison_Bossroom.tdtx:0-y:0": "Boss"
+    "Metadata/Terrain/Interlude/Part1/P1_5/Holten_Prison_Bossroom.tdtx:0-y:0": "Boss (+2 Passive)"
   },
   "P1_6": {
     "Metadata/Terrain/Maps/Derelict/Tiles/StairsUp_01.tdtx:0-y:0": "Boss stairs",
@@ -367,7 +367,7 @@
   "P2_1": {
     "Metadata/Terrain/Interlude/Part2/P2_1/Dregs_Transition.tdtx:0-y:0": "Pools of Khatal",
     "Metadata/Terrain/Interlude/Part2/P2_1/Titan_Forge.tdtx:4-y:5": "Forge",
-    "Metadata/Terrain/Interlude/Part2/P2_1/Salt_Waste_Bossroom.tdtx:14-y:11": "Bosses",
+    "Metadata/Terrain/Interlude/Part2/P2_1/Salt_Waste_Bossroom.tdtx:14-y:11": "Bosses (Worm and Scorpion, +2 Passive)",
     "Metadata/Terrain/interlude/part2/p2_1/gates_exit_transition_01.tdtx:0-y:0": "Galai Gates",
     "Metadata/Terrain/Interlude/Part2/P2_1/forge_entrance.tdtx:2-y:2": "Forge Entrance",
     "Metadata/Terrain/Interlude/Part2/P2_1/SaltWaste_Building_Landmark_01.tdtx:2-y:4": "Seal",
@@ -389,11 +389,11 @@
   },
   "P2_6": {
     "Metadata/Terrain/Maps/SevenWaters/Tiles/Feature/Arena_Transition_01.tdtx:0-y:0": "Entrance",
-    "Metadata/Terrain/Maps/SevenWaters/Tiles/BuildingWall/BuildingWall_X_01.tdtx:0-y:0": "Pillars - Buff choice"
+    "Metadata/Terrain/Maps/SevenWaters/Tiles/BuildingWall/BuildingWall_X_01.tdtx:0-y:0": "Pillars (Buff choice)"
   },
   "P2_7": {
     "Metadata/Terrain/Interlude/Part2/P2_7/Qimah_bossroom.tdtx:11-y:7": "Boss",
-    "Metadata/Terrain/Maps/SevenWaters/Tiles/BuildingWall/BuildingWall_X_01.tdtx:0-y:0": "Pillars - Buff choice"
+    "Metadata/Terrain/Maps/SevenWaters/Tiles/BuildingWall/BuildingWall_X_01.tdtx:0-y:0": "Pillars (Buff choice)"
   },
   "P3_1": {
     "Metadata/Terrain/interlude/part3/p3_1/town_to_jungle_transition.tdtx:0-y:0": "Glade",
@@ -401,14 +401,14 @@
   },
   "P3_2": {
     "Metadata/Terrain/interlude/part3/p3_2/jungle_transition.tdtx:0-y:0": "Ashen Forest",
-    "Metadata/Terrain/Interlude/Part3/P3_2/KriarVillage_Bossroom.tdtx:0-y:0": "Boss"
+    "Metadata/Terrain/Interlude/Part3/P3_2/KriarVillage_Bossroom.tdtx:0-y:0": "Boss (+40 Spirit)"
   },
   "P3_3": {
     "Metadata/Terrain/Interlude/Part3/P3_3/GlacialTarn_Bossroom.tdtx:0-y:0": "Boss",
     "Metadata/Terrain/Maps/FrozenFalls/Tiles/Cove_01.tdtx:0-y:0": "Coves"
   },
   "P3_4": {
-    "Metadata/Terrain/Interlude/Part3/P3_4/Cave_Bossroom.tdtx:0-y:0": "Boss"
+    "Metadata/Terrain/Interlude/Part3/P3_4/Cave_Bossroom.tdtx:0-y:0": "Boss (+2 Passive)"
   },
   "P3_5": {
     "Metadata/Terrain/Interlude/Part3/P3_5/Ravine_Exit_Transition.tdtx:0-y:0": "Ravine",
