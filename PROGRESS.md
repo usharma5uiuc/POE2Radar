@@ -1,6 +1,10 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-05, later):** reward labels + runtime pass (commit after b9fbd29). 13 curated labels gained
+**Start here (2026-12-05, latest):** landmarks are re-read every 5 s in every mode (was campaign-only), and a
+selected landmark whose cluster centre moved on a rescan keeps its slot (`RetargetLandmarkSelection`, offline check
+passed). Checklist item 31. Extra camera zoom was ruled out: it needs a game-memory write (read-only rule).
+
+**Earlier (2026-12-05, later):** reward labels + runtime pass (commit after b9fbd29). 13 curated labels gained
 their reward text (28 reward spots now, Acts 1-4 + interludes); reward words add Mana and Buff. Runtime: display-rule
 and junk-filter results memoized (render thread no longer scans every rule per entity per frame); ritual shop
 search no longer walks the whole visible UI tree every world tick when closed (cached signature, 4 Hz re-scan);
@@ -128,3 +132,5 @@ upstream v0.18.0 in the same map.
 30. Runtime pass: `/state.perf` readsPerSec with no ritual shop open should be well below the 2026-12-04 ~110k/s;
     rules edited in the dashboard still apply immediately; opening the Ritual tribute shop still prices rewards
     within ~1/4 s.
+31. Landmark rescan: in a big zone (campaign mode off), a landmark that was missing on entry shows up within ~5 s
+    of its tiles loading; a selected landmark's route does not drop or change colour when the rescan moves it.

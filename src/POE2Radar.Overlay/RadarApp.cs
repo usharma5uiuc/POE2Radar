@@ -176,6 +176,9 @@ public sealed partial class RadarApp : IDisposable
     private readonly record struct ItemLabelSpec(nint Render, string Name, string Value, bool Highlight, bool ShowName);
     private readonly List<ItemLabel> _itemFrame = new();   // render-thread scratch (rebuilt per frame)
     private IReadOnlyList<Poe2Live.Landmark> _landmarks = Array.Empty<Poe2Live.Landmark>(); // world only
+    private const long LandmarkRescanMs = 5000;
+    private const float LandmarkRetargetRadius = 100f;   // grid cells a cluster centre may move between rescans
+    private long _landmarkScanMs;                        // world only
     private Poe2Live.TerrainData? _terrain;                 // world only
     private float[]? _terrainHeights;                       // world only: per-cell heights (HeightAdjustedTerrain)
     private bool _terrainHeightsTried;                      // world only: one build attempt per area
@@ -1492,7 +1495,13 @@ public sealed partial class RadarApp : IDisposable
         // league when no manual override is set. Cached per area in Poe2Live; SetDetectedLeague no-ops
         // unless it changed (and triggers a re-fetch only while auto-detecting).
         _priceBook.SetDetectedLeague(_live.LeagueName(areaInstance));
-        _landmarks = _live.Landmarks(areaInstance); // cached per area in Poe2Live
+        // Landmarks are cached per area in Poe2Live, but a large area's tiles are not all readable on entry,
+        // so re-read them every LandmarkRescanMs (one bulk tile read) to pick up late-loading landmarks.
+        var nowMs = Environment.TickCount64;
+        if (nowMs - _landmarkScanMs >= LandmarkRescanMs) { _landmarkScanMs = nowMs; _live.InvalidateLandmarks(); }
+        var prevLandmarks = _landmarks;
+        _landmarks = _live.Landmarks(areaInstance);
+        if (!ReferenceEquals(prevLandmarks, _landmarks)) RetargetLandmarkSelection();
 
         // Decide which mobs get an HP bar + their style ONCE here (rule resolve + colour parse) —
         // the per-render-frame path then only re-reads position/HP for this small set. Returns a fresh
@@ -2234,6 +2243,38 @@ public sealed partial class RadarApp : IDisposable
     /// Returns false if the id is malformed or the target isn't present this tick (despawned / other
     /// zone) — callers keep the id selected and simply skip planning until it resolves.
     /// </summary>
+    /// <summary>A landmark's id carries its cluster centre ("t:path@x,y"), which moves when a rescan reads more of
+    /// its tiles. Point each selected landmark id that no longer exists at the same-path landmark nearest its old
+    /// centre, in place, so the selection slot (colour, route) survives. Restored per-zone selections heal too.</summary>
+    private void RetargetLandmarkSelection()
+    {
+        lock (_navLock)
+            for (var i = 0; i < _selectedIds.Count; i++)
+            {
+                var id = _selectedIds[i];
+                if (!id.StartsWith("t:", StringComparison.Ordinal)) continue;
+                var at = id.LastIndexOf('@');
+                if (at < 0) continue;
+                var comma = id.IndexOf(',', at);
+                if (comma < 0 || !int.TryParse(id.AsSpan(at + 1, comma - at - 1), out var x)
+                    || !int.TryParse(id.AsSpan(comma + 1), out var y)) continue;
+                var path = id.AsSpan(2, at - 2);
+                var old = new NumVec2(x, y);
+                Poe2Live.Landmark? best = null;
+                var bestD = LandmarkRetargetRadius * LandmarkRetargetRadius;
+                var exists = false;
+                foreach (var lm in _landmarks)
+                {
+                    if (!path.SequenceEqual(lm.Path)) continue;
+                    if (id.AsSpan(2).SequenceEqual(lm.Key)) { exists = true; break; }
+                    var d = NumVec2.DistanceSquared(lm.Center, old);
+                    if (d < bestD) { bestD = d; best = lm; }
+                }
+                if (exists || best is not { } b || _selectedIds.Contains("t:" + b.Key)) continue;
+                _selectedIds[i] = "t:" + b.Key;
+            }
+    }
+
     private bool TryResolveTargetGrid(string id, out NumVec2 grid)
     {
         grid = default;

@@ -27,8 +27,6 @@ public sealed partial class RadarApp
             _campaignArea = (areaInstance, areaHash);
             _campaignPlaced = false;
             _rewardsOffered.Clear();
-            _rewardTargetIds.Clear();
-            _rewardParsedMs = Environment.TickCount64;   // first parse uses the landmark list just read this tick
             if (_actTimes is not null) SaveActTimes();
             _campaignChar = _live.LeagueName(areaInstance) + "/" + _live.PlayerName(localPlayer);
             // Load the character's set in every area; record only main-path areas and towns.
@@ -36,7 +34,7 @@ public sealed partial class RadarApp
                 CampaignGuide.Shared.IndexOf(areaCode) >= 0 || ZoneGuide.Shared.Area(areaCode) is { Town: true });
         }
         if (areaCode.Length == 0) return;
-        UpdateCampaignRewards(areaInstance, areaCode, player);
+        UpdateCampaignRewards(areaCode, player);
         if (_campaignPlaced) return;
 
         if (CampaignGuide.Shared.Next(areaCode, _campaignVisited) is not { } next)
@@ -80,25 +78,13 @@ public sealed partial class RadarApp
     private const float RewardClaimRadius = 25f;                 // grid cells from the landmark centre
     private readonly HashSet<string> _rewardsOffered = [];       // reward keys selected once this area visit
     private IReadOnlyList<Poe2Live.Landmark>? _rewardSource;      // the landmark list _rewardLandmarks was parsed from
-    private const long RewardRescanMs = 5000;
-    private readonly Dictionary<string, string> _rewardTargetIds = [];   // reward key -> nav id last offered
-    private long _rewardParsedMs;
     private readonly List<(Poe2Live.Landmark Lm, string Key)> _rewardLandmarks = [];
 
     /// <summary>Selects each unclaimed permanent-reward landmark in the area (after the exit), once per visit, so
     /// a manual deselect sticks. Reaching it marks the reward claimed for this character and drops the target.</summary>
-    private void UpdateCampaignRewards(nint areaInstance, string areaCode, NumVec2 player)
+    private void UpdateCampaignRewards(string areaCode, NumVec2 player)
     {
-        // Re-read the area's landmarks and re-parse the rewards every RewardRescanMs: a large area's tiles are not
-        // all readable on entry, and Poe2Live otherwise keeps the first (partial) landmark list for the whole visit.
-        var nowMs = Environment.TickCount64;
-        if (nowMs - _rewardParsedMs >= RewardRescanMs)
-        {
-            _rewardParsedMs = nowMs;
-            _live.InvalidateLandmarks();
-            _landmarks = _live.Landmarks(areaInstance);
-            _rewardSource = null;
-        }
+        // Re-parse whenever the world tick's 5 s landmark rescan produced a new list (late-loading tiles).
         if (!ReferenceEquals(_rewardSource, _landmarks))
         {
             _rewardSource = _landmarks;
@@ -131,27 +117,11 @@ public sealed partial class RadarApp
             if (NumVec2.Distance(lm.Center, player) < RewardClaimRadius)
             {
                 RecordCampaign(_campaignChar, key);
-                lock (_navLock)
-                {
-                    _selectedIds.Remove(id);
-                    if (_rewardTargetIds.TryGetValue(key, out var offered)) _selectedIds.Remove(offered);
-                }
+                lock (_navLock) _selectedIds.Remove(id);
                 Console.WriteLine($"Campaign: reward reached ({key[7..]})");
                 continue;
             }
-            if (!_rewardsOffered.Add(key))
-            {
-                // Already offered. A rescan can move the landmark centre (more of its tiles loaded), which changes
-                // its id: keep the same slot pointing at the reward if it is still selected.
-                if (_rewardTargetIds.TryGetValue(key, out var old) && old != id)
-                {
-                    _rewardTargetIds[key] = id;
-                    lock (_navLock)
-                        if (_selectedIds.IndexOf(old) is var at and >= 0 && !_selectedIds.Contains(id)) _selectedIds[at] = id;
-                }
-                continue;
-            }
-            _rewardTargetIds[key] = id;
+            if (!_rewardsOffered.Add(key)) continue;   // a moved centre's new id is handled by RetargetLandmarkSelection
             lock (_navLock)
             {
                 if (_selectedIds.Contains(id) || _selectedIds.Count >= MaxSelectedTargets) continue;

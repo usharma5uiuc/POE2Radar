@@ -64,10 +64,13 @@ Decisions / gotchas:
 - Campaign rewards: a curated label whose parenthesized part contains Passive/Res/Spirit/Life/Jeweller/Ascend is
   a reward. Selected once per area visit (a manual deselect sticks), nearest landmark per reward text. "Claimed"
   = came within 25 grid cells (not a quest-flag read); stored as `reward:<area>:<text>` in the character's
-  campaign_progress set. With campaign mode on, landmarks are re-read and rewards re-parsed every 5 s
-  (`RewardRescanMs`; large areas' tiles are not all readable on entry and Poe2Live otherwise keeps the first
-  list); a reward whose landmark centre moves on rescan keeps its nav slot. Rewards with no curated label (e.g. Act 2 Deshar letter, Jungle Ruins Silverfist) are
-  not covered until someone labels the tile.
+  campaign_progress set. Rewards are re-parsed whenever the landmark list changes (the always-on 5 s rescan below). Rewards with no curated label (e.g. Act 2 Deshar letter,
+  Jungle Ruins Silverfist) are not covered until someone labels the tile.
+- Landmark rescan: `WorldTick` invalidates and re-reads landmarks every `LandmarkRescanMs` (5 s, any mode) because
+  a large area's tiles are not all readable on entry and Poe2Live otherwise keeps the first list for the visit.
+  A landmark id embeds its cluster centre (`t:path@x,y`), which moves as more tiles load, so
+  `RetargetLandmarkSelection` re-points each selected id that vanished to the same-path landmark nearest its old
+  centre (within 100 cells), in place. Ids with no match stay selected (the tile may load later).
 - Danger tags: `RadarApp.DangerMods` maps monster mod-id prefixes (from the live catalog, known_mods.json) to
   short tags, shown over rare/unique HP bars. Extend the table as new ids appear.
 - Extra price categories: `PriceBook.SetExtraTypes` (comma list from settings); "Unique*" goes to the stash
