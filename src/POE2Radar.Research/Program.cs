@@ -78,6 +78,9 @@ if (HasFlag(args, "--reward-refs"))
     return POE2Radar.Research.RewardRefs.Run(process, reader, TryGetIntArg(args, "--radius") ?? 120,
         HasFlag(args, "--all"), HasFlag(args, "--strings"), TryGetStrArg(args, "--prices"));
 
+if (HasFlag(args, "--preload-files"))
+    return POE2Radar.Research.PreloadProbe.RunFiles(process, reader, TryGetIntArg(args, "--max") ?? 200);
+
 if (HasFlag(args, "--preload"))
     return POE2Radar.Research.PreloadProbe.Run(process, reader, TryGetStrArg(args, "--needle") ?? "Metadata/Monsters/",
         TryGetIntArg(args, "--max-gb") ?? 32);
@@ -481,6 +484,7 @@ Console.WriteLine("  --rune-dump [--radius N]   dump nearby entities (path/compo
 Console.WriteLine("  --presence [--diff]        baseline (then --diff) player components to find the presence-radius float");
 Console.WriteLine("  --devtree [--port N]       browser-based live memory/UI/entity explorer (default port 7778)");
 Console.WriteLine("  --reward-refs [--radius N] [--all] [--strings] [--prices f]  item names/ids reachable from nearby entities (reward previews)");
+Console.WriteLine("  --preload-files [--max N]  this area's loaded files via the File Root + AreaChangeCounter patterns (preload alerts)");
 Console.WriteLine("  --preload [--needle s] [--max-gb N]  loaded-files hunt for preload alerts (run in town, then in a map: prints new paths)");
 Console.WriteLine("  --reward-hunt [--secs N]   campaign rewards: control period, then one in-game action per Enter, diffed (+2 / bit / vector)");
 Console.WriteLine("  --serverdata               dump ServerData (AreaInstance+ServerDataPtr): strings + StdVector quest-list candidates");

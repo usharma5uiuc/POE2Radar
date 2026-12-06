@@ -72,6 +72,36 @@ public static class AobPatterns
             Description: "PoE2 GameStates global slot (GameHelper2 'Game States')"),
     ];
 
+    /// <summary>Loaded-files root (GameHelper2 'File Root', unvalidated on our build):
+    /// <c>48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 05 ^ ?? ?? ?? ?? 48 83 C4 28</c>. The resolved global slot
+    /// holds a pointer to 16 root buckets of (path hash, FileInfo*) entries (FileInfo: path std::wstring +0x08,
+    /// area-change count +0x38). Basis for preload alerts.</summary>
+    public static readonly Pattern[] FileRootRefs =
+    [
+        new Pattern(
+            Bytes: new byte?[] {
+                0x48, 0x8D, 0x0D, null, null, null, null,
+                0xE8, null, null, null, null,
+                0x48, 0x8B, 0x05, null, null, null, null,
+                0x48, 0x83, 0xC4, 0x28
+            },
+            DispOffset:  15,  // mov rax, [rip+rel32] at pattern +12
+            InstrLen:    19,
+            Description: "PoE2 loaded-files root slot (GameHelper2 'File Root')"),
+    ];
+
+    /// <summary>Area-change counter (GameHelper2 'AreaChangeCounter'): <c>FF 05 ^ ?? ?? ?? ?? 49 8B 16 44 0F B6 8A</c>,
+    /// <c>inc dword [rip+rel32]</c>. The resolved address IS the int counter (no deref); a FileInfo whose
+    /// area-change count equals it was loaded for the current area.</summary>
+    public static readonly Pattern[] AreaChangeCounterRefs =
+    [
+        new Pattern(
+            Bytes: new byte?[] { 0xFF, 0x05, null, null, null, null, 0x49, 0x8B, 0x16, 0x44, 0x0F, 0xB6, 0x8A },
+            DispOffset:  2,
+            InstrLen:    6,
+            Description: "PoE2 area-change counter (GameHelper2 'AreaChangeCounter')"),
+    ];
+
     // Future root objects can be added here in the same form:
     //
     // public static readonly Pattern[] FileRootRefs = [];

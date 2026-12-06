@@ -79,6 +79,21 @@ Decisions / gotchas:
   the next run prints the paths that are new, which is the area's preload list even without a counter. No root
   pointer to the table yet: the overlay needs one (or a per-zone background scan) before alerts can ship.
   GameHelper forum users report GGG countermeasures against preload reading (unverified).
+  First live run (2026-12-05, 0.5.5): 10.4 GB scanned in ~105 s, 12.7k path strings, ~1.4k holders, no counter
+  found (holders mix entity details and file entries), so too slow and too noisy for the overlay. The path diff
+  did surface real area content (Incursion minibosses, Doryani, Expedition2 factions).
+- Preload via GameHelper2's layout (`Research --preload-files`, read from its public source, unvalidated on our
+  build): `AobPatterns.FileRootRefs` resolves a slot -> pointer to 16 root buckets of (path hash, FileInfo*);
+  FileInfo path std::wstring +0x08, area-change count +0x38; `AobPatterns.AreaChangeCounterRefs` resolves the int
+  counter itself (no deref). A file belongs to this area when count == counter and count > 2; GameHelper2 cuts
+  the path at '@' and matches its preload list by exact path. The probe finds buckets by vector shape and takes
+  every heap pointer in them as a FileInfo candidate, so the bucket-node layout does not need to be known.
+- Reward refs, first live run (2026-12-05): unique strongbox `ResearchStrongboxHigh` StateMachine+0xC8>+0x18 =
+  "Uromoti's Soul Core of Attenuation" (stable over 3 runs; check it drops). `ExpeditionMarker` Entity+0x30>+0x70
+  or >+0x8 = a unique charm .dds (Golden/Dousing/Silver), probably the reward-type icon, not the item. Rogue exile
+  Inventories+0x180>+0x30 = a lineage gem .dds (their gear? check the drop). Monolith (Expedition2Encounter)
+  StateMachine+0x160/+0x310>+0x58 = weapon base ids; the same >+0x58 FourBow1 also hangs off terrain objects, so
+  that hop is likely a shared visual table, not a reward. Player minion hit (rune art) is noise.
 - Reward hunt (`Research --reward-hunt [--secs N]`, for league launch): finds where the client keeps the +2 passive
   rewards and quest state. Snapshots ServerData, ServerDataStructure and the Player component plus every
   vector-shaped field in them, runs a still control period (fields that change on their own are ignored), then

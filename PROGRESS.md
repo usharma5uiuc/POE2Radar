@@ -141,5 +141,5 @@ upstream v0.18.0 in the same map.
     within ~1/4 s.
 31. Landmark rescan: in a big zone (campaign mode off), a landmark that was missing on entry shows up within ~5 s
     of its tiles loading; a selected landmark's route does not drop or change colour when the rescan moves it.
-32. Probes: `--reward-refs` next to a Runeshape monolith, a Ritual altar, an essence monster and a strongbox (save
-    the output); `--preload` once in town, then once in a map (save both outputs).
+32. Probes, round 1 done 2026-12-05 (CONTEXT.md). Round 2: `--preload-files` in town and in a map; open a
+    `ResearchStrongboxHigh` that `--reward-refs` priced and note the drop; kill a rogue exile it listed.
