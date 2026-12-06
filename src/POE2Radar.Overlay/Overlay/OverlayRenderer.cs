@@ -564,6 +564,16 @@ public sealed class OverlayRenderer : IDisposable
             var sy = (0.5f - cy/cw/2f) * H;
             if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
 
+            if (t.Ring > 0f && RingEllipse(m, w, t.Ring, W, H) is { } ell)
+            {
+                // Dark halo under the coloured ring so it reads over bright effects as well as dark ground.
+                _bStyle!.Color = new Color4(0f, 0f, 0f, 0.6f);
+                rt.DrawEllipse(ell, _bStyle, t.RingWidth + 2f);
+                _bStyle.Color = ColorFromU(t.Fill);
+                rt.DrawEllipse(ell, _bStyle, t.RingWidth);
+            }
+            if (!t.Bar) continue;
+
             var bw = t.Width;
             var bx = sx - bw / 2f + hb.OffsetX;
             var by = sy + hb.OffsetY; // OffsetY is relative to the mob (negative = above)
@@ -589,6 +599,25 @@ public sealed class OverlayRenderer : IDisposable
     }
 
     private static readonly Color4 ColDanger = new(1f, 0.4f, 0.3f, 1f);
+
+    /// <summary>Screen ellipse of a ground circle (world radius <paramref name="r"/> around <paramref name="w"/>, same Z):
+    /// the bounding box of 8 projected rim points, so the camera's tilt squashes it the way the ground is squashed.
+    /// Null when any rim point is behind the camera.</summary>
+    internal static Ellipse? RingEllipse(float[] m, POE2Radar.Core.Game.Vector3 w, float r, float W, float H)
+    {
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        for (var i = 0; i < 8; i++)
+        {
+            var a = i * MathF.PI / 4f;
+            float x = w.X + r * MathF.Cos(a), y = w.Y + r * MathF.Sin(a);
+            var cw = x*m[3] + y*m[7] + w.Z*m[11] + m[15];
+            if (cw <= 0.0001f) return null;
+            var sx = ((x*m[0] + y*m[4] + w.Z*m[8] + m[12])/cw/2f + 0.5f) * W;
+            var sy = (0.5f - (x*m[1] + y*m[5] + w.Z*m[9] + m[13])/cw/2f) * H;
+            minX = MathF.Min(minX, sx); maxX = MathF.Max(maxX, sx); minY = MathF.Min(minY, sy); maxY = MathF.Max(maxY, sy);
+        }
+        return new Ellipse(new NumVec2((minX + maxX) / 2f, (minY + maxY) / 2f), (maxX - minX) / 2f, (maxY - minY) / 2f);
+    }
 
     /// <summary>
     /// Priced unique ground-item labels drawn over their in-world loot icons (projected via the camera

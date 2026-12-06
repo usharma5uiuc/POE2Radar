@@ -566,6 +566,10 @@ internal static class DashboardHtml
           </div>
           <div class="card">
             <h3>Monster HP Bars <span class="tag">&middot; by rarity</span></h3>
+            <div class="row"><div class="rl">Monster rings<small>coloured ground ring under every hostile monster, bigger by rarity; reads through skill effects</small></div>
+              <label class="sw"><input type="checkbox" data-set="monsterRings"><span class="track"></span><span class="knob"></span></label></div>
+            <div class="row"><div class="rl">Ring radius<small>world units for a normal mob (one grid cell ~ 10.9); magic/rare/unique scale up</small></div>
+              <input class="numin" type="number" step="1" min="2" max="80" data-set="monsterRingRadius"></div>
             <div class="row"><div class="rl hint-row">Toggle the bar on/off per rarity with the <b>On</b> checkbox &mdash; uncheck all to disable HP bars entirely, or leave only the rarities you want. The rest sets the bar <i>geometry</i> per rarity.</div></div>
             <div class="hpgrid">
               <span class="hph">On</span><span class="hph">Rarity</span><span class="hph">Width</span><span class="hph">Border</span><span class="hph">Thick</span>

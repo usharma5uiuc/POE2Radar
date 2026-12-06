@@ -507,6 +507,8 @@ public sealed class ApiServer : IDisposable
         showLevelingHud = _settings.ShowLevelingHud,
         showPreloadAlerts = _settings.ShowPreloadAlerts,
         showDangerMods = _settings.ShowDangerMods,
+        monsterRings = _settings.MonsterRings,
+        monsterRingRadius = _settings.MonsterRingRadius,
         zoomPanelScale = _settings.ZoomPanelScale,
         zoomPanelSize = _settings.ZoomPanelSize,
         zoomPanelCorner = _settings.ZoomPanelCorner,
@@ -574,6 +576,8 @@ public sealed class ApiServer : IDisposable
                 case "showLevelingHud" when TryBool(p.Value, out var b): _settings.ShowLevelingHud = b; applied.Add(p.Name); break;
                 case "showPreloadAlerts" when TryBool(p.Value, out var b): _settings.ShowPreloadAlerts = b; applied.Add(p.Name); break;
                 case "showDangerMods" when TryBool(p.Value, out var b): _settings.ShowDangerMods = b; applied.Add(p.Name); break;
+                case "monsterRings" when TryBool(p.Value, out var b): _settings.MonsterRings = b; applied.Add(p.Name); break;
+                case "monsterRingRadius" when TryFloat(p.Value, out var f): _settings.MonsterRingRadius = Math.Clamp(f, 2f, 80f); applied.Add(p.Name); break;
                 case "zoomPanelScale" when TryFloat(p.Value, out var f): _settings.ZoomPanelScale = Math.Clamp(f, 0.03f, 2f); applied.Add(p.Name); break;
                 case "zoomPanelSize" when TryFloat(p.Value, out var f): _settings.ZoomPanelSize = Math.Clamp(f, 120f, 1200f); applied.Add(p.Name); break;
                 case "zoomPanelCorner" when p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is "TopLeft" or "TopRight" or "BottomLeft" or "BottomRight":

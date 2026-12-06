@@ -1,6 +1,14 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-05, latest):** overlay preload alerts built (checklist item 33): `config/preload_alerts.txt`
+**Start here (2026-12-05, latest):** monster rings (checklist item 34): a coloured ground ring under every hostile
+monster (dot colour, bigger and thicker by rarity, dark halo) so targets read through skill effects. Rides the
+HP-bar pipeline (`HpBarSpec.Ring`), so it costs one extra projection per mob. Radius is a guess (14 world units for
+a normal mob, `MonsterRingRadius`); tune it in game. Also set the user's PoE2 config for clarity (outside the repo):
+bloom 0, time-manipulation effects off, dynamic particle culling on, runic ward screen effects off; backup
+`poe2_production_Config.ini.bak-20261205` next to it. Effect-removal patches (VisualGGPK3) and ReShade rejected:
+they edit game files / inject, and ReShade is reported blocked at login.
+
+**Earlier (2026-12-05):** overlay preload alerts built (checklist item 33): `config/preload_alerts.txt`
 rules (`path;label`, trailing `*` = prefix over entity paths) matched against the area's loaded files every 5 s,
 shown as amber rows beside the nav header; `/api/preloads` lists the area's entity paths for writing rules.
 Shared reader `Core/Game/PreloadReader.cs` (also used by `--preload-files`, validated live on 0.5.5). Waiting on
@@ -153,3 +161,6 @@ upstream v0.18.0 in the same map.
     miniboss") appears beside the nav header within ~5 s; none in town. `localhost:7777/api/preloads` lists
     `files`; add a rule for one of them to `config/preload_alerts.txt` and its row appears within 5 s. Dashboard
     Control Center "Preload alerts" toggle hides the rows.
+34. Monster rings: in a map, every hostile monster has a ring at its feet in its dot colour (rares/uniques larger),
+    staying under the mob while it moves and on slopes; no rings on minions or NPCs; rings vanish on death. If the
+    size is off, change "Ring radius" in the dashboard (Monster HP Bars card) and report the value that fits.

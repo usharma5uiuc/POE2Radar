@@ -167,7 +167,9 @@ public sealed partial class RadarApp : IDisposable
     // Monster HP-bar pipeline: the SPEC (style + which mobs get a bar + their component addresses) is
     // rebuilt at WORLD rate; _hpFrame (live position + HP) is rebuilt every RENDER frame from cheap per-mob
     // reads (via the spec's captured addresses) so bars track moving monsters smoothly without re-walking.
-    private readonly record struct HpBarSpec(nint Entity, nint Render, nint Life, float Width, uint Fill, float BorderWidth, uint Border, string? Warn = null);
+    // Bar = draw the HP bar (per-rarity toggle); Ring = ground ring world radius (0 = none), RingWidth in px.
+    private readonly record struct HpBarSpec(nint Entity, nint Render, nint Life, float Width, uint Fill, float BorderWidth, uint Border, string? Warn = null,
+        bool Bar = true, float Ring = 0f, float RingWidth = 0f);
     private readonly List<HpBarTarget> _hpFrame = new();   // render-thread scratch (rebuilt per frame)
     // Ground-item label SPEC (world rate): the priced facts + the item's Render component address. Its
     // live world position is re-read every RENDER frame into _itemFrame so the label tracks smoothly
@@ -1206,7 +1208,8 @@ public sealed partial class RadarApp : IDisposable
             foreach (var spec in snap.HpSpecs)
             {
                 if (!_liveRender.TryLiveBarAt(spec.Render, spec.Life, out var w, out var cur, out var max) || max <= 0 || cur <= 0) continue;
-                _hpFrame.Add(new HpBarTarget(w, Math.Clamp((float)cur / max, 0f, 1f), spec.Width, spec.Fill, spec.BorderWidth, spec.Border, spec.Warn));
+                _hpFrame.Add(new HpBarTarget(w, Math.Clamp((float)cur / max, 0f, 1f), spec.Width, spec.Fill, spec.BorderWidth, spec.Border, spec.Warn,
+                    spec.Bar, spec.Ring, spec.RingWidth));
             }
 
             // Ground-item labels: re-read each priced item's live world position THIS frame (dropped items
@@ -1676,9 +1679,20 @@ public sealed partial class RadarApp : IDisposable
                 Poe2Live.Rarity.Unique => _settings.HpBarUnique,
                 _                      => false,
             };
-            if (!on) continue;
+            // Ground ring under every hostile monster (all rarities), so it reads through skill-effect clutter.
+            var (ringScale, ringW) = e.Rarity switch
+            {
+                Poe2Live.Rarity.Normal => (1f, 1.5f),
+                Poe2Live.Rarity.Magic  => (1.15f, 2f),
+                Poe2Live.Rarity.Rare   => (1.4f, 2.5f),
+                Poe2Live.Rarity.Unique => (1.7f, 3f),
+                _                      => (0f, 0f),
+            };
+            var ring = _settings.MonsterRings && e.Category == Poe2Live.EntityCategory.Monster && !e.IsFriendly
+                ? _settings.MonsterRingRadius * ringScale : 0f;
+            if (!on && ring <= 0f) continue;
             var rule = _displayRules.Resolve(e);
-            if (rule is null || rule.Hide) continue;                   // no bars over hidden mobs
+            if (rule is null || rule.Hide) continue;                   // no bars or rings over hidden mobs
             var (bw, fillHex, borderW, borderHex) = e.Rarity switch    // geometry per rarity; fill = dot colour
             {
                 Poe2Live.Rarity.Normal => (hb.WidthNormal, rule.Color, hb.BorderNormal, hb.BorderColorNormal),
@@ -1687,12 +1701,13 @@ public sealed partial class RadarApp : IDisposable
                 Poe2Live.Rarity.Unique => (hb.WidthUnique, rule.Color, hb.BorderUnique, hb.BorderColorUnique),
                 _                      => (0f, "#FFFFFF", 0f, "#FFFFFF"),
             };
-            if (bw <= 0f) continue;
+            var bar = on && bw > 0f;
+            if (!bar && ring <= 0f) continue;
             // Capture the mob's Render/Life component addresses (resolved by the Entities() walk just now,
             // on THIS world reader) so the render thread can read live pos/HP off its own reader stack.
             if (!_live.TryBarComponents(e.Address, out var render, out var life)) continue;
-            var warn = _settings.ShowDangerMods && e.Rarity is Poe2Live.Rarity.Rare or Poe2Live.Rarity.Unique ? DangerTags(e.ModList) : null;
-            specs.Add(new HpBarSpec(e.Address, render, life, bw, PackColor(fillHex), borderW, PackColor(borderHex), warn));
+            var warn = bar && _settings.ShowDangerMods && e.Rarity is Poe2Live.Rarity.Rare or Poe2Live.Rarity.Unique ? DangerTags(e.ModList) : null;
+            specs.Add(new HpBarSpec(e.Address, render, life, bw, PackColor(fillHex), borderW, PackColor(borderHex), warn, bar, ring, ringW));
         }
         return specs;
     }
