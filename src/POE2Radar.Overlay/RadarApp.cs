@@ -1679,14 +1679,12 @@ public sealed partial class RadarApp : IDisposable
                 Poe2Live.Rarity.Unique => _settings.HpBarUnique,
                 _                      => false,
             };
-            // Ground ring under every hostile monster (all rarities), so it reads through skill-effect clutter.
+            // Ground ring under hostile magic and rare monsters, so they read through skill-effect clutter.
             var (ringScale, ringW) = e.Rarity switch
             {
-                Poe2Live.Rarity.Normal => (1f, 1.5f),
-                Poe2Live.Rarity.Magic  => (1.15f, 2f),
-                Poe2Live.Rarity.Rare   => (1.4f, 2.5f),
-                Poe2Live.Rarity.Unique => (1.7f, 3f),
-                _                      => (0f, 0f),
+                Poe2Live.Rarity.Magic => (1f, 2f),
+                Poe2Live.Rarity.Rare  => (1.25f, 2.5f),
+                _                     => (0f, 0f),
             };
             var ring = _settings.MonsterRings && e.Category == Poe2Live.EntityCategory.Monster && !e.IsFriendly
                 ? _settings.MonsterRingRadius * ringScale : 0f;

@@ -45,10 +45,10 @@ public sealed class RadarSettings
     public bool ShowLevelingHud { get; set; } = true;
     /// <summary>Preload alerts: HUD box listing config/preload_alerts.txt rules matched by the area's loaded files.</summary>
     public bool ShowPreloadAlerts { get; set; } = true;
-    // Coloured ground ring under every hostile monster (dot colour, bigger/thicker by rarity) so targets read
-    // through skill-effect clutter. Radius in world units (one grid cell = 250/23 ~ 10.87) for a normal mob.
+    // Coloured ground ring under hostile magic and rare monsters (dot colour; rares larger) so they read
+    // through skill-effect clutter. Radius in world units (one grid cell = 250/23 ~ 10.87) for a magic mob.
     public bool MonsterRings { get; set; } = true;
-    public float MonsterRingRadius { get; set; } = 14f;
+    public float MonsterRingRadius { get; set; } = 16f;
     // Red tags over rare/unique HP bars for dangerous monster mods (volatile, proximal, flask drain, ...).
     public bool ShowDangerMods { get; set; } = true;
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.

@@ -88,12 +88,12 @@ Decisions / gotchas:
   counter itself (no deref). A file belongs to this area when count == counter and count > 2; GameHelper2 cuts
   the path at '@' and matches its preload list by exact path. The probe finds buckets by vector shape and takes
   every heap pointer in them as a FileInfo candidate, so the bucket-node layout does not need to be known.
-- Monster rings (`MonsterRings`, `MonsterRingRadius`): hostile monsters (Category Monster, not friendly, not hidden by
+- Monster rings (`MonsterRings`, `MonsterRingRadius`): hostile magic and rare monsters only (user choice 2026-12-05; Category Monster, not friendly, not hidden by
   a display rule) get a ground ring, built in `BuildHpSpecs` next to the HP-bar spec (`Bar` = bar toggle on,
   `Ring` = world radius) and drawn in `DrawNameplates`. `OverlayRenderer.RingEllipse` projects 8 rim points of a
   world circle at the mob's Z and takes their bounding box, so the camera tilt squashes it like the ground. Render
   `CurrentWorldPosition` is taken to be the feet (GameHelper2 offsets HP bars up from it). Radius is fixed per
-  rarity (x1 / 1.15 / 1.4 / 1.7); per-mob size could come from Render `ModelBounds +0x144` (candidate, unvalidated).
+  rarity (magic x1, rare x1.25); per-mob size could come from Render `ModelBounds +0x144` (candidate, unvalidated).
   Why rings and not a filter: post-processing cannot recover pixels an effect covered; removing effects means
   editing game files (VisualGGPK3 patches, against the ToS) and ReShade is reported blocked at login.
 - Preload alerts (overlay, `RadarApp.Preload.cs` + `Core/Game/PreloadReader.cs`): a background task with its own
