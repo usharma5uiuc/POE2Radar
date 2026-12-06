@@ -799,6 +799,7 @@ const CC_FEATURES=[
   ['useCuratedLandmarks','Navigation','Curated landmark names','community labels for bosses, rewards, exits',true],
   ['campaignMode','Navigation','Campaign guidance','route to the next campaign area exit automatically',true],
   ['showLevelingHud','Navigation','Leveling HUD','XP penalty for this area; act timer with campaign guidance on',true],
+  ['showPreloadAlerts','Navigation','Preload alerts','HUD list of config/preload_alerts.txt rules this area loaded (/api/preloads lists paths)',true],
   ['showDangerMods','Radar','Dangerous mod tags','red tags over rare/unique HP bars (volatile, proximal, flask drain...)',true],
   ['groundItems.enabled','Pricing','Ground item values','price labels on dropped items',true],
   ['hoverPrice.enabled','Pricing','Hover price chip','price next to the hovered item',true],

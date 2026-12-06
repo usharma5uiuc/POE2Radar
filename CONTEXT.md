@@ -82,12 +82,20 @@ Decisions / gotchas:
   First live run (2026-12-05, 0.5.5): 10.4 GB scanned in ~105 s, 12.7k path strings, ~1.4k holders, no counter
   found (holders mix entity details and file entries), so too slow and too noisy for the overlay. The path diff
   did surface real area content (Incursion minibosses, Doryani, Expedition2 factions).
-- Preload via GameHelper2's layout (`Research --preload-files`, read from its public source, unvalidated on our
-  build): `AobPatterns.FileRootRefs` resolves a slot -> pointer to 16 root buckets of (path hash, FileInfo*);
+- Preload via GameHelper2's layout (`Research --preload-files`, read from its public source; validated live on 0.5.5 2026-12-05,
+  one match per pattern, ~28k entries, ~8k for a map): `AobPatterns.FileRootRefs` resolves a slot -> pointer to 16 root buckets of (path hash, FileInfo*);
   FileInfo path std::wstring +0x08, area-change count +0x38; `AobPatterns.AreaChangeCounterRefs` resolves the int
   counter itself (no deref). A file belongs to this area when count == counter and count > 2; GameHelper2 cuts
   the path at '@' and matches its preload list by exact path. The probe finds buckets by vector shape and takes
   every heap pointer in them as a FileInfo candidate, so the bucket-node layout does not need to be known.
+- Preload alerts (overlay, `RadarApp.Preload.cs` + `Core/Game/PreloadReader.cs`): a background task with its own
+  MemoryReader scans on zone change and every 5 s (maps keep loading files), drops a result if the area changed
+  mid-scan, and disables itself with a console line if either pattern stops matching. Rules in
+  `config/preload_alerts.txt` (created with starter rules, reloaded on mtime): `path;label`, `#` comments,
+  label defaults to the last path segment; a trailing `*` is a prefix match over entity paths only (no file
+  extension: `.ao`/`.ot`/`.tok` templates load in whole families and would false-alarm), otherwise exact.
+  Labels draw amber, one row each, beside the nav header on the leveling-HUD side. `/api/preloads` returns
+  `{enabled, available, alerts, files, rulesFile}`. Setting `ShowPreloadAlerts` (default on).
 - Reward refs, first live run (2026-12-05): unique strongbox `ResearchStrongboxHigh` StateMachine+0xC8>+0x18 =
   "Uromoti's Soul Core of Attenuation" (stable over 3 runs). Ruled out by the user: strongbox loot is
   rolled server-side on open, so that hit is not a preview. Previewable: rewards fixed when the encounter is

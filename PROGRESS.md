@@ -1,6 +1,12 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-05, latest):** two new Research probes waiting for an in-game run (0.5.5 is live until
+**Start here (2026-12-05, latest):** overlay preload alerts built (checklist item 33): `config/preload_alerts.txt`
+rules (`path;label`, trailing `*` = prefix over entity paths) matched against the area's loaded files every 5 s,
+shown as amber rows beside the nav header; `/api/preloads` lists the area's entity paths for writing rules.
+Shared reader `Core/Game/PreloadReader.cs` (also used by `--preload-files`, validated live on 0.5.5). Waiting on
+an in-game check.
+
+**Earlier (2026-12-05):** two new Research probes waiting for an in-game run (0.5.5 is live until
 1.0 on 2026-12-11): `--reward-refs` (item names reachable from nearby entities, for reward previews beyond the
 monolith) and `--preload` (loaded-files table hunt for preload alerts). See CONTEXT.md. Overlay features follow
 once the probes show which fields exist. Checklist item 32.
@@ -142,4 +148,8 @@ upstream v0.18.0 in the same map.
 31. Landmark rescan: in a big zone (campaign mode off), a landmark that was missing on entry shows up within ~5 s
     of its tiles loading; a selected landmark's route does not drop or change colour when the rescan moves it.
 32. Probes, round 1 done 2026-12-05 (CONTEXT.md). Round 2: `--preload-files` in town and in a map. Strongbox reward
-    check dropped (server-side loot); rogue exile gear is a real drop preview (candidate feature).
+    check dropped (server-side loot); rogue exile gear is a real drop preview (candidate feature, declined for now). `--preload-files` validated live.
+33. Preload alerts: in a map with a rogue exile or an Incursion miniboss, an amber row ("Rogue exile" / "Incursion
+    miniboss") appears beside the nav header within ~5 s; none in town. `localhost:7777/api/preloads` lists
+    `files`; add a rule for one of them to `config/preload_alerts.txt` and its row appears within 5 s. Dashboard
+    Control Center "Preload alerts" toggle hides the rows.

@@ -43,6 +43,8 @@ public sealed class RadarSettings
     // Leveling HUD next to the POE2Radar menu: XP multiplier for this area vs your level, plus (with campaign
     // mode) in-game time per act and your best for that act.
     public bool ShowLevelingHud { get; set; } = true;
+    /// <summary>Preload alerts: HUD box listing config/preload_alerts.txt rules matched by the area's loaded files.</summary>
+    public bool ShowPreloadAlerts { get; set; } = true;
     // Red tags over rare/unique HP bars for dangerous monster mods (volatile, proximal, flask drain, ...).
     public bool ShowDangerMods { get; set; } = true;
     // The player position blip at map-center. Default on (prior behavior); some prefer it off.

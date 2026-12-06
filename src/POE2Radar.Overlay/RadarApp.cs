@@ -626,6 +626,7 @@ public sealed partial class RadarApp : IDisposable
                              _hidden, _displayRules, _landmarkStore, CurrentTilePaths, () => _modCatalog.All, PricesJson, AtlasJson, SetAtlasSelection,
                              SetAtlasHighlight, VersionJson, _settings.ApiPort);
         _api.ControlHandler = HandleControl;
+        _api.PreloadsProvider = PreloadsJson;
         try { _api.Start(); Console.WriteLine($"API on http://localhost:{_settings.ApiPort} (dashboard at /)"); }
         catch (Exception ex) { Console.Error.WriteLine($"API server disabled: {ex.Message}"); }
         Console.WriteLine("Hotkeys: F6=add nearest path target  F7=clear path targets  "
@@ -1316,6 +1317,7 @@ public sealed partial class RadarApp : IDisposable
             ZoomPanelCorner: _settings.ZoomPanelCorner,
             HudLine: _hudLine,
             HudTier: _hudTier,
+            Preloads: _preloadHits,
             ScaleMul: _settings.ScaleMul,
             OffsetX: _settings.OffX,
             OffsetY: _settings.OffY,
@@ -1553,6 +1555,7 @@ public sealed partial class RadarApp : IDisposable
         // After OnAreaChanged, which clears the old zone's selection.
         UpdateCampaign(areaInstance, areaHash, localPlayer, areaCode, player);
         UpdateLevelingHud(areaCode, areaLevel);
+        UpdatePreloads(areaHash);
 
         // Auto-deselect entity targets the game has marked complete (e.g. a looted expedition):
         // they're already gone from the map + nav-target list, but the still-present (faded)

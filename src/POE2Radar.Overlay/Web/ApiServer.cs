@@ -329,6 +329,11 @@ public sealed class ApiServer : IDisposable
                 break;
             }
 
+            case "/api/preloads":
+                // Preload alerts: matched labels + this area's loaded entity paths (to write rules from). Read-only.
+                Write(ctx, 200, JsonSerializer.Serialize(PreloadsProvider?.Invoke() ?? new { available = false }, Json));
+                break;
+
             case "/api/tiles":
                 // Distinct terrain-tile paths in the current area — the add-rule picker browses these
                 // so a Tile rule can target any tile. Read-only.
@@ -478,6 +483,8 @@ public sealed class ApiServer : IDisposable
 
     /// <summary>Handler for routes not listed above: (path, method, body) -> JSON object, or null for 404.</summary>
     public Func<string, string, string, object?>? ControlHandler { get; set; }
+    /// <summary>Preload alerts provider for /api/preloads (set by RadarApp).</summary>
+    public Func<object>? PreloadsProvider { get; set; }
 
     /// <summary>
     /// The settings the dashboard may read AND write. Covers radar/visual options. All writes are loopback-Host-gated (see Handle), so a
@@ -498,6 +505,7 @@ public sealed class ApiServer : IDisposable
         zoomPanelEnabled = _settings.ZoomPanelEnabled,
         campaignMode = _settings.CampaignMode,
         showLevelingHud = _settings.ShowLevelingHud,
+        showPreloadAlerts = _settings.ShowPreloadAlerts,
         showDangerMods = _settings.ShowDangerMods,
         zoomPanelScale = _settings.ZoomPanelScale,
         zoomPanelSize = _settings.ZoomPanelSize,
@@ -564,6 +572,7 @@ public sealed class ApiServer : IDisposable
                 case "zoomPanelEnabled" when TryBool(p.Value, out var b): _settings.ZoomPanelEnabled = b; applied.Add(p.Name); break;
                 case "campaignMode" when TryBool(p.Value, out var b): _settings.CampaignMode = b; applied.Add(p.Name); break;
                 case "showLevelingHud" when TryBool(p.Value, out var b): _settings.ShowLevelingHud = b; applied.Add(p.Name); break;
+                case "showPreloadAlerts" when TryBool(p.Value, out var b): _settings.ShowPreloadAlerts = b; applied.Add(p.Name); break;
                 case "showDangerMods" when TryBool(p.Value, out var b): _settings.ShowDangerMods = b; applied.Add(p.Name); break;
                 case "zoomPanelScale" when TryFloat(p.Value, out var f): _settings.ZoomPanelScale = Math.Clamp(f, 0.03f, 2f); applied.Add(p.Name); break;
                 case "zoomPanelSize" when TryFloat(p.Value, out var f): _settings.ZoomPanelSize = Math.Clamp(f, 120f, 1200f); applied.Add(p.Name); break;

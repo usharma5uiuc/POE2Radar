@@ -102,73 +102,25 @@ internal static class PreloadProbe
         return 0;
     }
 
-    /// <summary><c>--preload-files [--max N]</c>: the GameHelper2-style read. Resolves the File Root and AreaChangeCounter
-    /// patterns, finds the root buckets (vector-shaped fields of the root array; their stride is printed so the
-    /// layout can be pinned), treats every heap pointer in the bucket data as a FileInfo candidate (path wstring
-    /// +0x08, area-change count +0x38) and lists the files whose count equals the live counter: this area's
-    /// preloads. Cheap (no full-memory scan): this is the read the overlay would do on zone change.</summary>
+    /// <summary><c>--preload-files [--max N]</c>: the GameHelper2-style read through <see cref="PreloadReader"/> (the same
+    /// code the overlay uses): pattern matches, entry count, the newest area-change counts, and the Metadata/ paths
+    /// loaded for this area. All paths go to %TEMP%\poe2_preload_current.txt.</summary>
     public static int RunFiles(ProcessHandle process, MemoryReader reader, int maxListed)
     {
-        var counters = AobPatterns.AreaChangeCounterRefs.SelectMany(p => AobScanner.ScanForResolvedAddresses(process, reader, p)).Distinct().ToList();
-        var slots = AobPatterns.FileRootRefs.SelectMany(p => AobScanner.ScanForResolvedAddresses(process, reader, p)).Distinct().ToList();
-        Console.WriteLine($"AreaChangeCounter matches: {counters.Count}  {string.Join(", ", counters.Select(a => $"0x{a:X}={ReadInt(reader, a)}"))}");
-        Console.WriteLine($"File Root matches: {slots.Count}  {string.Join(", ", slots.Select(a => $"0x{a:X}")) }");
-        if (counters.Count == 0 || slots.Count == 0) { Console.WriteLine("A pattern no longer matches (drifted); report this output."); return 1; }
-
-        var files = new Dictionary<long, (string? Path, int Count, nint NamePtr, int Len)>();
-        foreach (var slot in slots)
-        {
-            var array = ReadPtr(reader, slot);
-            var head = new byte[0x800];
-            var got = array == 0 ? 0 : reader.TryReadBytes(array, head);
-            var buckets = new List<(int Off, long First, long Last)>();
-            for (var off = 0; off + 16 <= got; off += 8)
-            {
-                var first = BitConverter.ToInt64(head, off);
-                var last = BitConverter.ToInt64(head, off + 8);
-                if (IsHeap(first) && last > first && last - first <= 64 << 20 && (last - first) % 8 == 0
-                    && !buckets.Any(b => b.First == first)) buckets.Add((off, first, last));
-            }
-            var strides = buckets.Zip(buckets.Skip(1), (a, b) => b.Off - a.Off).Distinct();
-            Console.WriteLine($"slot 0x{slot:X} -> array 0x{array:X}: {buckets.Count} bucket(s), offset stride(s) {string.Join("/", strides.Select(s => $"0x{s:X}"))}");
-            foreach (var (_, first, last) in buckets)
-            {
-                var data = new byte[last - first];
-                var dg = reader.TryReadBytes((nint)first, data);
-                var info = new byte[0x40];
-                for (var i = 0; i + 8 <= dg; i += 8)
-                {
-                    var p = BitConverter.ToInt64(data, i);
-                    if (!IsHeap(p) || files.ContainsKey(p) || reader.TryReadBytes((nint)p, info) != info.Length) continue;
-                    var namePtr = BitConverter.ToInt64(info, 0x08);
-                    var len = BitConverter.ToInt64(info, 0x18);
-                    var cap = BitConverter.ToInt64(info, 0x20);
-                    var count = BitConverter.ToInt32(info, 0x38);
-                    if (!IsHeap(namePtr) || len is < 8 or > 512 || cap < len || cap > 4096 || count is < 0 or > 10_000_000) continue;
-                    files[p] = (null, count, (nint)namePtr, (int)len);
-                }
-            }
-        }
-        Console.WriteLine($"{files.Count} file entries");
-        if (files.Count == 0) return 1;
-
-        var histogram = files.Values.GroupBy(f => f.Count).OrderByDescending(g => g.Key).Take(6).Select(g => $"{g.Key}:{g.Count()}");
+        var pr = PreloadReader.Create(process, reader);
+        if (pr is null) { Console.WriteLine("File Root or AreaChangeCounter pattern no longer matches (drifted)."); return 1; }
+        var entries = pr.Entries();
+        Console.WriteLine($"counter {pr.Counter}, {entries.Count} file entries");
+        var histogram = entries.GroupBy(f => f.Count).OrderByDescending(g => g.Key).Take(6).Select(g => $"{g.Key}:{g.Count()}");
         Console.WriteLine($"area-change counts (newest first, value:files): {string.Join("  ", histogram)}");
-        // The live counter is the candidate whose value the newest files carry.
-        var counter = counters.Select(a => ReadInt(reader, a)).OrderByDescending(v => files.Values.Count(f => f.Count == v)).First();
-        var current = files.Values.Where(f => f.Count == counter && f.Count > 2)
-            .Select(f => ReadPath(reader, f.NamePtr, f.Len)?.Split('@')[0]).OfType<string>().Distinct().OrderBy(s => s).ToList();
-        Console.WriteLine($"\nCounter {counter}: {current.Count} files loaded for this area" + (current.Count == 0 ? " (none: the counter or count offset is wrong)" : ""));
+        var current = pr.CurrentArea(out var counter).OrderBy(s => s, StringComparer.Ordinal).ToList();
+        Console.WriteLine($"\nCounter {counter}: {current.Count} files loaded for this area" + (counter <= PreloadReader.IgnoreFirstAreas ? " (login areas are skipped; change zone)" : ""));
         foreach (var path in current.Where(s => s.StartsWith("Metadata/", StringComparison.Ordinal)).Take(maxListed)) Console.WriteLine($"  {path}");
         var save = Path.Combine(Path.GetTempPath(), "poe2_preload_current.txt");
         File.WriteAllLines(save, current);
         Console.WriteLine($"\nAll {current.Count} paths (incl. Art/ etc.) saved to {save}.");
         return 0;
     }
-
-    private static int ReadInt(MemoryReader reader, nint a) => reader.TryReadStruct<int>(a, out var v) ? v : -1;
-    private static nint ReadPtr(MemoryReader reader, nint a) => reader.TryReadStruct<nint>(a, out var p) && IsHeap(p) ? p : 0;
-    private static bool IsHeap(long p) => (ulong)p is >= 0x10000 and <= 0x7FFFFFFFFFFF;
 
     internal readonly record struct Candidate(int Off, double Share, int Distinct, uint Max, int MaxCount);
 

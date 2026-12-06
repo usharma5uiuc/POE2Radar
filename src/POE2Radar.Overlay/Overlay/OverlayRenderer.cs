@@ -1298,6 +1298,22 @@ public sealed class OverlayRenderer : IDisposable
             rt.DrawText(hud, _tf!, new Rect(hRect.Left + 5f, headerY + 2f, hRect.Right, headerY + NavHeaderH), _bStyle, DrawTextOptions.Clip);
         }
 
+        // Preload alerts: one row each, stacked away from the screen edge under (or, for bottom corners, above)
+        // the header, on the same side as the leveling HUD.
+        if (ctx.Preloads is { Count: > 0 } preloads)
+        {
+            var pw = preloads.Max(p => p.Length) * 7.3f + 10f;
+            var px = isRight ? left - 6f - pw : left + panelW + 6f;
+            _bStyle!.Color = new Color4(1f, 0.55f, 0.25f, 1f);
+            for (var i = 0; i < preloads.Count; i++)
+            {
+                var py = isBottom ? headerY - (i + 1) * NavHeaderH : headerY + (i + 1) * NavHeaderH;
+                var pRect = new Vortice.RawRectF(px, py, px + pw, py + NavHeaderH - 2f);
+                rt.FillRectangle(pRect, _bPanel!);
+                rt.DrawText(preloads[i], _tf!, new Rect(pRect.Left + 5f, py + 2f, pRect.Right, py + NavHeaderH), _bStyle, DrawTextOptions.Clip);
+            }
+        }
+
         if (!expanded) return;
 
         // Dropdown rows. For Bottom corners the chip is at the bottom, so rows fill from the panel top.

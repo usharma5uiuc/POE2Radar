@@ -239,4 +239,6 @@ public sealed record RenderContext(
     string ZoomPanelCorner = "TopRight",
     // Leveling HUD line beside the nav menu (XP multiplier, act timer); null = hidden. Tier 0 normal, 1 warn, 2 bad.
     string? HudLine = null,
-    int HudTier = 0);
+    int HudTier = 0,
+    // Preload alert labels (rules in config/preload_alerts.txt that hit this area), stacked under the HUD line.
+    IReadOnlyList<string>? Preloads = null);
