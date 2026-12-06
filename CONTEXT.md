@@ -89,9 +89,11 @@ Decisions / gotchas:
   the path at '@' and matches its preload list by exact path. The probe finds buckets by vector shape and takes
   every heap pointer in them as a FileInfo candidate, so the bucket-node layout does not need to be known.
 - Reward refs, first live run (2026-12-05): unique strongbox `ResearchStrongboxHigh` StateMachine+0xC8>+0x18 =
-  "Uromoti's Soul Core of Attenuation" (stable over 3 runs; check it drops). `ExpeditionMarker` Entity+0x30>+0x70
+  "Uromoti's Soul Core of Attenuation" (stable over 3 runs). Ruled out by the user: strongbox and rogue exile loot is
+  rolled server-side on open/kill, so neither hit is a preview. Only rewards generated when the encounter is
+  created (monolith, ritual) can be previewed; keep --reward-refs for new 1.0 league objects. `ExpeditionMarker` Entity+0x30>+0x70
   or >+0x8 = a unique charm .dds (Golden/Dousing/Silver), probably the reward-type icon, not the item. Rogue exile
-  Inventories+0x180>+0x30 = a lineage gem .dds (their gear? check the drop). Monolith (Expedition2Encounter)
+  Inventories+0x180>+0x30 = a lineage gem .dds (its own skill gem, not loot). Monolith (Expedition2Encounter)
   StateMachine+0x160/+0x310>+0x58 = weapon base ids; the same >+0x58 FourBow1 also hangs off terrain objects, so
   that hop is likely a shared visual table, not a reward. Player minion hit (rune art) is noise.
 - Reward hunt (`Research --reward-hunt [--secs N]`, for league launch): finds where the client keeps the +2 passive
