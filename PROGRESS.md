@@ -141,5 +141,5 @@ upstream v0.18.0 in the same map.
     within ~1/4 s.
 31. Landmark rescan: in a big zone (campaign mode off), a landmark that was missing on entry shows up within ~5 s
     of its tiles loading; a selected landmark's route does not drop or change colour when the rescan moves it.
-32. Probes, round 1 done 2026-12-05 (CONTEXT.md). Round 2: `--preload-files` in town and in a map. Strongbox and
-    rogue exile reward checks dropped (server-side loot).
+32. Probes, round 1 done 2026-12-05 (CONTEXT.md). Round 2: `--preload-files` in town and in a map. Strongbox reward
+    check dropped (server-side loot); rogue exile gear is a real drop preview (candidate feature).
