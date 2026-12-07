@@ -525,6 +525,7 @@ public sealed class ApiServer : IDisposable
         styles = _settings.Styles,   // per-item icon shapes/colors/sizes + mechanic overrides
         hpBars = _settings.HpBars,   // monster HP-bar geometry (width/height/offset)
         terrain = _settings.Terrain, // walkable-terrain bitmap colors/transparency
+        hideoutRewards = _settings.HideoutRewards, // atlas player-hideout reward module
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
@@ -613,6 +614,9 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "groundItems" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseGroundItems(p.Value, out var gi)) { _settings.GroundItems = gi; applied.Add(p.Name); }
+                    break;
+                case "hideoutRewards" when p.Value.ValueKind == JsonValueKind.Object:
+                    if (TryParseHideoutRewards(p.Value, out var hr)) { _settings.HideoutRewards = hr; applied.Add(p.Name); }
                     break;
                 case "hoverPrice" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseHoverPrice(p.Value, out var hp)) { _settings.HoverPrice = hp; applied.Add(p.Name); }
@@ -775,6 +779,21 @@ public sealed class ApiServer : IDisposable
             parsed.PanelMaxDistance = Math.Max(0, parsed.PanelMaxDistance);
             m = parsed;
             return true;
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static bool TryParseHideoutRewards(JsonElement el, out HideoutRewardSettings h)
+    {
+        h = new HideoutRewardSettings();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<HideoutRewardSettings>(el.GetRawText(), Json);
+            if (parsed == null) return false;
+            parsed.T0MinDiv = Math.Max(0, parsed.T0MinDiv);
+            parsed.T1MinDiv = Math.Clamp(parsed.T1MinDiv, 0, parsed.T0MinDiv);
+            parsed.Items ??= new();
+            h = parsed; return true;
         }
         catch (JsonException) { return false; }
     }

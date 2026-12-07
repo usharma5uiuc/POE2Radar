@@ -200,6 +200,7 @@ public sealed class RadarSettings
 
     // ── Ground-item value overlay (unique drops): name + price over the loot icon, border if above value. ──
     public GroundItemSettings GroundItems { get; set; } = new();
+    public HideoutRewardSettings HideoutRewards { get; set; } = new();
 
     // ── Hover price: chip beside the game's item tooltip (inventory/stash/vendor); stacks show per-unit + total. ──
     public HoverPriceSettings HoverPrice { get; set; } = new();
@@ -462,6 +463,22 @@ public sealed class CurrencyExchangeSettings
     public bool Enabled { get; set; } = true;
     public int MaxRows { get; set; } = 8;        // how many ladder rows to draw per side
     public bool Collapsed { get; set; } = false; // card shrunk to a small "expand" tab (click to toggle)
+}
+
+/// <summary>Atlas player-hideout reward module: which hideout rewards get a ring, label and off-screen arrow.
+/// Uniques are tiered by poe.ninja price in Divine Orbs; currency shows only when switched on per item.</summary>
+public sealed class HideoutRewardSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool ShowT0 { get; set; } = true;        // uniques worth >= T0MinDiv
+    public bool ShowT1 { get; set; } = true;        // uniques worth >= T1MinDiv
+    public bool ShowUnpriced { get; set; } = true;  // uniques with no price yet (new league, offline): fail open
+    public double T0MinDiv { get; set; } = 50;
+    public double T1MinDiv { get; set; } = 5;
+    public bool Arrow { get; set; } = true;         // off-screen arrow to shown rewards
+    // Per-item switches by base name ("10x " quantity prefix stripped). An entry wins over the tier rules.
+    public Dictionary<string, bool> Items { get; set; } = new()
+    { ["Divine Orb"] = true, ["Hinekora's Lock"] = true, ["Mirror of Kalandra"] = true };
 }
 
 public sealed class GroundItemSettings

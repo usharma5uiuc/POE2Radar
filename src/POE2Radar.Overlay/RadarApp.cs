@@ -2562,10 +2562,35 @@ public sealed partial class RadarApp : IDisposable
                 }),
             // Player hideouts on the atlas (owner + reward), best rewards first by name. Also surfaced as
             // "Reward: X" / "Player Hideout" tags, so they can be ringed/routed/arrowed like any content.
+            // with the Hideout Rewards module's verdict (tier by price, shown or not).
             hideouts = nodes.Where(n => n.HideoutReward.Length > 0 || n.HideoutOwner.Length > 0)
-                .OrderBy(n => n.HideoutReward).Select(n => new { reward = n.HideoutReward, owner = n.HideoutOwner,
-                    map = n.MapName, completed = n.Completed, grid = $"{n.GridX},{n.GridY}", el = ((long)n.Element).ToString() }),
+                .Select(n => (n, v: HideoutRewardVerdict(n.HideoutReward, n.HideoutRewardId)))
+                .OrderByDescending(x => x.v.Div).Select(x => new { reward = x.n.HideoutReward, name = HideoutBaseName(x.n.HideoutReward),
+                    id = x.n.HideoutRewardId, owner = x.n.HideoutOwner, tier = x.v.Tier, div = Math.Round(x.v.Div, 1), show = x.v.Show,
+                    map = x.n.MapName, completed = x.n.Completed, grid = $"{x.n.GridX},{x.n.GridY}", el = ((long)x.n.Element).ToString() }),
         };
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex HideoutQty = new(@"^\d+x\s+");
+    private static string HideoutBaseName(string reward) => HideoutQty.Replace(reward, "");
+
+    /// <summary>Hideout Rewards module verdict for one reward ("10x Divine Orb", "Headhunter"): its tier
+    /// (T0/T1/Low by price in Divine Orbs, Unpriced, or Currency) and whether the module marks it. A per-item
+    /// switch wins; otherwise T0/T1/unpriced uniques follow their toggles and currency stays off.</summary>
+    private (bool Show, string Tier, double Div) HideoutRewardVerdict(string reward, string id)
+    {
+        if (reward.Length == 0) return default;
+        var s = _settings.HideoutRewards;
+        var name = HideoutBaseName(reward);
+        var p = _priceBook.TryByName(name);
+        var rate = _priceBook.ExPerDivine;
+        var div = p is { } pr && rate > 1 ? pr.Exalted / rate : 0;
+        var currency = id.StartsWith("Currency", StringComparison.Ordinal)
+            || (p is { } pc && !pc.Category.StartsWith("Unique", StringComparison.OrdinalIgnoreCase));
+        var tier = currency ? "Currency" : (p == null || rate <= 1) ? "Unpriced"
+            : div >= s.T0MinDiv ? "T0" : div >= s.T1MinDiv ? "T1" : "Low";
+        if (s.Items != null && s.Items.TryGetValue(name, out var on)) return (on, tier, div);
+        return (tier switch { "T0" => s.ShowT0, "T1" => s.ShowT1, "Unpriced" => s.ShowUnpriced, _ => false }, tier, div);
     }
 
     // Built-in "Map Targets" preset (#6) — high-value maps to ring/route/arrow on first open, matched by
@@ -2710,6 +2735,8 @@ public sealed partial class RadarApp : IDisposable
         // Rebuild when the #3 hide filters, #5 icon toggle, or #7 group set change.
         sig = sig * 1000003L ^ (_settings.AtlasHideCompleted ? 2L : 0L) ^ (_settings.AtlasHideAccessible ? 4L : 0L)
             ^ (_settings.AtlasShowContentIcons ? 8L : 0L) ^ ((long)(_settings.AtlasGroups?.Count ?? 0) << 4);
+        // Hideout module: the dashboard swaps the whole settings object on edit, and tiers change once prices load.
+        sig = sig * 1000003L ^ System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_settings.HideoutRewards) ^ (_priceBook.IsLoaded ? 16L : 0L);
         if (_builtAtlasOnce && _atlas.AllTagsResolved && sig == _lastAtlasSig)
             return;   // view + inputs unchanged → marks/route stay frozen (off-screen arrows don't jitter)
         _lastAtlasSig = sig; _builtAtlasOnce = true;
@@ -2766,6 +2793,10 @@ public sealed partial class RadarApp : IDisposable
             var isTracked = selected || mTrack != null;   // Highlight (ring)
             var isNav = mNav != null;                     // Nav-to (route line)
             var isArrow = mArrow != null;                 // Arrow (off-screen pointer)
+            // Hideout Rewards module: a wanted player-hideout reward rings the node (+ arrow), labelled with the reward.
+            var hideout = _settings.HideoutRewards.Enabled && n.HideoutReward.Length > 0
+                ? HideoutRewardVerdict(n.HideoutReward, n.HideoutRewardId) : default;
+            if (hideout.Show) { isTracked = true; isArrow |= _settings.HideoutRewards.Arrow; }
 
             // #3 declutter: hide done maps (and optionally accessible-now ones). F10 route endpoints are
             // drawn separately (BuildAtlasRoute), so they survive. Completed maps are already nav-excluded.
@@ -2794,6 +2825,11 @@ public sealed partial class RadarApp : IDisposable
                 : null);   // icon-only fogged marks carry no label (icons alone)
             string? color = matched != null && _settings.AtlasHighlightColors.TryGetValue(matched, out var c) ? c
                 : (groupColor != null && !string.IsNullOrEmpty(n.MapName) && groupColor.TryGetValue(n.MapName, out var gc) ? gc : null);
+            if (hideout.Show && matched == null)
+            {
+                label = hideout.Tier is "T0" or "T1" ? $"{n.HideoutReward} ({hideout.Tier})" : n.HideoutReward;
+                color = "#f2c14e";
+            }
             // Route to NAV tiles that aren't already done — independent of the ring/arrow toggles.
             if (isNav && !n.Completed) { trackedGrids.Add(n.Grid); gridColor[n.Grid] = color; }
             marks.Add(new AtlasMark(n.X, n.Y, isTracked, n.HasContent, n.Visited, n.Unlocked, n.Biome, n.IconType, label, color, isArrow, isNav, n.Element, contentIcons, n.Visible));

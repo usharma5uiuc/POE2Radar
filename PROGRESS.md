@@ -5,9 +5,13 @@ atlas (no client patch; exe still the Nov 17 build). Found live with the new `Re
 (every node's EndgameMaps code/name, badges, pointer-string sniff; matches `--needle`, default "ideout"):
 player hideout node `+0x3B0` = std::wstring owner "Name#1234", `+0x3D0` = EndgamePlayerHideoutRewards.dat row
 (`+0x00` id "Headhunter"/"CurrencyAddModToRarex10", `+0x1E` display "Headhunter"/"10x Exalted Orb"; row stride
-0x5A). Claimable hideout maps have no owner/reward; their code ends `_Claimable`. `Poe2Atlas.ResolveTags` adds
-tags "Reward: X" (first, so it labels the mark), "Player Hideout", "Claimable Hideout"; `AtlasNodeLive` gained
-`HideoutOwner`/`HideoutReward`; `/api/atlas` gained `hideouts[]`; dashboard filter category "Hideout".
+0x5A). Claimable hideout maps have no owner/reward; their code ends `_Claimable`. `Poe2Atlas.ResolveTags` tags
+nodes "Player Hideout" / "Claimable Hideout"; `AtlasNodeLive` gained `HideoutOwner`/`HideoutReward`/`HideoutRewardId`.
+**Hideout Rewards module** (`settings.HideoutRewards`, dashboard Atlas tab box): marks (gold ring + label + arrow)
+only wanted rewards. Default: Divine Orb, Hinekora's Lock, Mirror of Kalandra (per-item switches) plus uniques
+tiered by poe.ninja price, T0 >= 50 div and T1 >= 5 div (editable), unpriced uniques fail open. Other currency
+(id starts "Currency") stays off unless switched on. `RadarApp.HideoutRewardVerdict`; `/api/atlas` `hideouts[]`
+carries tier/div/show.
 Also fixed: `AtlasPanel.UiRootChildIndex` 22 -> 21 (Nov 17 drift; it made the overlay read the atlas as closed,
 so `ReadNodes` returned 0). NOT yet verified end to end: the realm went down for maintenance mid-session, so
 `--atlas-readnodes` (now prints HIDEOUT lines) still needs one run with the atlas open. After a patch: open the

@@ -503,6 +503,20 @@ internal static class DashboardHtml
               <label title="Spacing of the directional arrows along routes">Arrow spacing <input type="number" data-atset="atlasRouteArrowSpacing" min="1.5" max="18" step="0.5" style="width:56px"></label>
             </div>
 
+            <!-- Hideout Rewards module: which player-hideout rewards get a ring + label + arrow on the atlas -->
+            <div id="hideoutBox" style="margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px">
+              <div class="controls" style="gap:14px;flex-wrap:wrap;margin:0 0 6px">
+                <b>Hideout rewards</b>
+                <label title="Mark player hideouts whose reward is switched on"><input type="checkbox" data-hr="enabled"> Module on</label>
+                <label title="Uniques worth at least this many Divine Orbs (poe.ninja)"><input type="checkbox" data-hr="showT0"> T0 uniques &ge; <input type="number" data-hr="t0MinDiv" min="0" step="1" style="width:56px"> div</label>
+                <label title="Uniques worth at least this many Divine Orbs (poe.ninja)"><input type="checkbox" data-hr="showT1"> T1 uniques &ge; <input type="number" data-hr="t1MinDiv" min="0" step="1" style="width:56px"> div</label>
+                <label title="Uniques with no price yet (new league or offline)"><input type="checkbox" data-hr="showUnpriced"> Unpriced uniques</label>
+                <label title="Off-screen arrow to marked hideouts"><input type="checkbox" data-hr="arrow"> Arrows</label>
+              </div>
+              <div class="hint-row" style="opacity:.6;margin:0 0 4px">Per item: auto follows the tier rules (currency stays off), on/off always wins. Hover a name for the hideout owners.</div>
+              <div id="hideoutList"></div>
+            </div>
+
             <!-- active rules (removable chips) -->
             <div id="atlasActive" style="margin:0 0 8px"></div>
 
@@ -1469,7 +1483,7 @@ function renderAtlasGroups(){
 document.querySelector('#atlasGroupAdd')?.addEventListener('click',()=>{ atlasGroupsData.push({name:'New group',color:'#E0B341',maps:[]}); renderAtlasGroups(); saveAtlasGroups(); });
 async function loadAtlas(){
   $('#atlasStatus').textContent='reading…';
-  if(!atlasOptsWired){ atlasOptsWired=true; wireAtlasOpts(); }
+  if(!atlasOptsWired){ atlasOptsWired=true; wireAtlasOpts(); wireHideout(); }
   try{ atlasData=await getJSON('/api/atlas'); }catch(e){ atlasData={located:false,note:'request failed'}; }
   renderAtlas();
 }
@@ -1482,6 +1496,43 @@ function renderAtlas(){
   // Seed active rules from the overlay (once): tracked + arrow sets. Then render the filter table.
   if(atlasHl===null){ atlasHl=new Set((d.highlightTags||[]).map(t=>t.toLowerCase())); atlasNav=new Set((d.navTags||[]).map(t=>t.toLowerCase())); atlasArrow=new Set((d.arrowTags||[]).map(t=>t.toLowerCase())); }
   renderAtlasHighlight(d);
+  renderHideouts();
+}
+// Hideout Rewards module (settings.hideoutRewards; the whole object is re-POSTed on each edit).
+let hrSet=null;
+async function wireHideout(){
+  try{ hrSet=(await getJSON('/api/settings')).hideoutRewards; }catch(e){ return; }
+  if(!hrSet) return;
+  document.querySelectorAll('#hideoutBox [data-hr]').forEach(el=>{
+    const k=el.dataset.hr;
+    if(el.type==='checkbox'){ el.checked=!!hrSet[k]; el.onchange=()=>{ hrSet[k]=el.checked; saveSetting('hideoutRewards',hrSet); }; }
+    else { el.value=hrSet[k]; el.onchange=()=>{ hrSet[k]=parseFloat(el.value)||0; saveSetting('hideoutRewards',hrSet); }; }
+  });
+  renderHideouts();
+}
+function renderHideouts(){
+  const box=$('#hideoutList'); if(!box||!hrSet) return;
+  const items=hrSet.items||(hrSet.items={});
+  const m=new Map();   // one row per reward base name on the atlas, plus every per-item switch
+  (atlasData?.hideouts||[]).filter(h=>h.reward).forEach(h=>{
+    const r=m.get(h.name)||{name:h.name,tier:h.tier,div:h.div,show:h.show,n:0,who:[]};
+    r.n++; r.who.push(h.owner+': '+h.reward+(h.completed?' (done)':'')); m.set(h.name,r);
+  });
+  Object.keys(items).forEach(k=>{ if(!m.has(k)) m.set(k,{name:k,tier:'',div:0,show:items[k],n:0,who:[]}); });
+  const rows=[...m.values()].sort((a,b)=>(b.show-a.show)||(b.div-a.div)||a.name.localeCompare(b.name));
+  if(!rows.length){ box.innerHTML='<span class="hint-row" style="opacity:.6">No player hideouts read yet (open the Atlas + Refresh).</span>'; return; }
+  const opt=(v,cur)=>'<option value="'+v+'"'+(v===cur?' selected':'')+'>'+v+'</option>';
+  box.innerHTML=rows.map(r=>{
+    const cur=(r.name in items)?(items[r.name]?'on':'off'):'auto';
+    return '<div style="display:grid;grid-template-columns:64px 1fr 70px 70px 36px;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid var(--line)">'
+      +'<select data-hri="'+esc(r.name)+'">'+opt('auto',cur)+opt('on',cur)+opt('off',cur)+'</select>'
+      +'<span title="'+esc(r.who.join('\n'))+'" style="'+(r.show?'color:#f2c14e;font-weight:600':'opacity:.7')+'">'+esc(r.name)+'</span>'
+      +'<span>'+esc(r.tier)+'</span><span>'+(r.div?r.div+' div':'')+'</span><span>'+(r.n?r.n+'&times;':'')+'</span></div>';
+  }).join('');
+  box.querySelectorAll('[data-hri]').forEach(sel=>sel.onchange=()=>{
+    const k=sel.dataset.hri; if(sel.value==='auto') delete items[k]; else items[k]=(sel.value==='on');
+    saveSetting('hideoutRewards',hrSet);
+  });
 }
 // Biome index → friendly-ish label (best-effort; index is the ground truth).
 const BIOMES=['Grass','Sand','Swamp','Forest','Snow','Stone','Volcanic','Coast','Cave','Vaal','Water','Desert','Special'];
