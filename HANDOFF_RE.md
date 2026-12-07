@@ -21,8 +21,8 @@ enabled and a program open. That is expected until the GUI steps below are done.
    `C:\Users\utkar\Downloads\GhidraMCP\GhidraMCP-release-2-0\ghidra_12.1.4_PUBLIC_20261010_GhidraMCP.zip`, restart.
 3. File -> New Project (non-shared), e.g. `C:\Users\utkar\Downloads\Ghidra\projects\poe2`.
 4. Copy the exe out of the game folder first (never analyze the live file):
-   `C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2 - poe2_production\PathOfExile_x64.exe` ->
-   `C:\Users\utkar\Downloads\Ghidra\poe2-builds\PathOfExile_x64_<build>.exe`, where `<build>` is the overlay's
+   `C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2 - poe2_production\PathOfExile.exe` (the 78 MB game; `PathOfExile_x64.exe` is a 0.5 MB stub) ->
+   `C:\Users\utkar\Downloads\Ghidra\poe2-builds\PathOfExile_<build>.exe`, where `<build>` is the overlay's
    build stamp (`publish\config\last_game_build.txt`, format `<moduleSize>-<PEtimestamp>`).
 5. File -> Import File -> that copy; open in CodeBrowser; accept auto-analysis (can take an hour or more).
 6. CodeBrowser: File -> Configure -> Developer -> tick **GhidraMCPPlugin**. Default port 8080.
@@ -55,7 +55,12 @@ Goal: build an "anchor" table so later patches can be diffed statically.
 
 ## Patch-day flow (pre-download if it ships the new exe)
 
-1. After the pre-download, check whether `PathOfExile_x64.exe` changed (size / PE timestamp; Claude can read the
+1.0 (2026-12-11) is automated: `..\poe2-launch-day\Poe2LaunchDay.ps1` patches the client overnight, then copies the
+new exe to `poe2-builds`, counts the GameState AOB and starts a headless analysis into `projects\poe2` (0.5.5 baseline
+`PathOfExile_4CBB000-6AFB7637.exe` imported 2026-12-06). A Claude task at 6:00 AM does steps 3-4 headless and writes
+`RE_1.0.md` on local branch `re-1.0`.
+
+1. After the pre-download, check whether `PathOfExile.exe` changed (size / PE timestamp; Claude can read the
    timestamp the same way `Bootstrap.cs` does). If unchanged, the exe swaps at launch: do the live flow instead.
 2. Copy the new exe to `poe2-builds\` with its new build stamp; import; auto-analyze.
 3. Ghidra Version Tracking (or BinDiff + BinExport) old -> new; renamed anchor functions map across.

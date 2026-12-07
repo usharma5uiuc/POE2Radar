@@ -1,6 +1,14 @@
 # PROGRESS (handoff)
 
-**Start here (2026-12-05, latest):** monster rings (checklist item 34): a coloured ground ring under hostile magic and
+**Start here (2026-12-06, latest): 1.0 launch day is automated (outside the repo).** `..\poe2-launch-day\Poe2LaunchDay.ps1`
+plus Windows tasks: preflight Wed Dec 10 10 PM, watchdog every 5 min Thu 1:01 AM to 1 PM (starts `PathOfExile.exe` when
+the realm goes down, relaunches until GGG's patch shows in `logs\Client.txt`, done = `[ENGINE] Init` after the new
+`Web root`, 12:35 PM hotfix relaunch). Alerts via ntfy (topic in `topic.txt`) and Claude tasks at 10:05 PM, 7:30 AM,
+11:05 AM, 12:45 PM; a static RE task at 6:00 AM writes `RE_1.0.md` on branch `re-1.0`. Offline test: `test-watch.ps1`.
+The game binary is `PathOfExile.exe` (78 MB), not the `PathOfExile_x64.exe` stub. Client.txt shows the game running
+under a second Windows account (jtdok), so the 2026-12-05 clarity config edit (utkar's config) may not apply in game.
+
+**Earlier (2026-12-05):** monster rings (checklist item 34): a coloured ground ring under hostile magic and
 rare monsters only (user choice; dot colour, rares larger, dark halo) so targets read through skill effects. Rides the
 HP-bar pipeline (`HpBarSpec.Ring`), so it costs one extra projection per mob. Radius is a guess (16 world units for
 a magic mob, `MonsterRingRadius`); tune it in game. Also set the user's PoE2 config for clarity (outside the repo):
