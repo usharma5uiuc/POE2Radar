@@ -348,6 +348,11 @@ public sealed class OverlayRenderer : IDisposable
               h3 = ctx.AtlasShearY, h4 = ctx.AtlasScaleY, h5 = ctx.AtlasOffY,
               h6 = ctx.AtlasPersX, h7 = ctx.AtlasPersY;
         float ccx = W * 0.5f, ccy = H * 0.5f;
+        // Off-screen arrows are collected and drawn after the loop: one per target (the nearest instance), none
+        // for a target with an instance already on screen, at most MaxAtlasArrows. With the whole atlas loaded
+        // (thousands of nodes) every copy of a tracked unique map used to get its own arrow, and they piled up
+        // on one screen edge.
+        _arrowBest.Clear(); _arrowOnScreen.Clear();
         foreach (var n in marks)
         {
             var w = h6 * n.X + h7 * n.Y + 1f;
@@ -358,11 +363,17 @@ public sealed class OverlayRenderer : IDisposable
             var col = string.IsNullOrEmpty(n.Color) ? new Color4(0.235f, 0.86f, 1f, 1f) : ParseColor(n.Color, 1f);
 
             // OFF-SCREEN: if this map has the arrow rule, draw an edge arrow pointing toward it; else skip.
+            var key = n.Label ?? "";
             if (!onScreen)
             {
-                if (n.Arrow) DrawAtlasArrow(rt, sx, sy, ccx, ccy, W, H, col, n.Label);
+                if (n.Arrow)
+                {
+                    var d = (sx - ccx) * (sx - ccx) + (sy - ccy) * (sy - ccy);
+                    if (!_arrowBest.TryGetValue(key, out var best) || d < best.D) _arrowBest[key] = (d, sx, sy, col, n.Label);
+                }
                 continue;
             }
+            if (n.Arrow) _arrowOnScreen.Add(key);
 
             var c = new NumVec2(sx, sy);
             if (n.Selected || n.Arrow || n.Nav)
@@ -416,6 +427,8 @@ public sealed class OverlayRenderer : IDisposable
                 rt.DrawText(label, _tf!, new Rect(lx, ly, lx + lw + 40f, ly + 18f), _bText!, DrawTextOptions.Clip);
             }
         }
+        foreach (var a in _arrowBest.Where(kv => !_arrowOnScreen.Contains(kv.Key)).Select(kv => kv.Value).OrderBy(v => v.D).Take(MaxAtlasArrows))
+            DrawAtlasArrow(rt, a.X, a.Y, ccx, ccy, W, H, a.Col, a.Label);
     }
 
     /// <summary>Draw a centered row of content icons (#5) above a node. <paramref name="cx"/> is the node's
@@ -505,6 +518,10 @@ public sealed class OverlayRenderer : IDisposable
     /// <summary>Draw an edge arrow pointing from screen-centre toward an OFF-SCREEN atlas map (sx,sy), so
     /// you can pan toward high-value maps you can't zoom out far enough to see. Clamped to a screen-edge
     /// inset, coloured by the rule, labelled with the map/content.</summary>
+    private const int MaxAtlasArrows = 12;
+    private readonly Dictionary<string, (float D, float X, float Y, Color4 Col, string? Label)> _arrowBest = new();
+    private readonly HashSet<string> _arrowOnScreen = new();
+
     private void DrawAtlasArrow(ID2D1RenderTarget rt, float sx, float sy, float cx, float cy, float W, float H, Color4 col, string? label)
     {
         float dx = sx - cx, dy = sy - cy;
