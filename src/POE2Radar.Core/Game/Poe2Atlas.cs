@@ -970,7 +970,7 @@ public sealed class Poe2Atlas
             {
                 if (!_reader.TryReadStruct<int>(el + Poe2.AtlasNode.GridPos, out var gx)) continue;
                 if (!_reader.TryReadStruct<int>(el + Poe2.AtlasNode.GridPos + 4, out var gy)) continue;
-                if (gx is < -64 or > 64 || gy is < 0 or > 192) continue;
+                if (gx is < -128 or > 128 || gy is < -128 or > 192) continue;   // Y went negative on the Nov 17 build
                 inRange++; coords.Add((gx, gy));
             }
             // Require the coords to be genuinely per-node, not a handful of repeated values.

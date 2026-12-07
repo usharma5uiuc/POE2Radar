@@ -617,7 +617,7 @@ public static class Poe2
         public const int State       = 0x32C; // (community) u8 state (seen =1 on loaded nodes)
         public const int Biome       = 0x32E; // ⚠ 2026-09-05: NO LONGER a 0..12 biome index (byte scatter 0..255). Independently confirmed by --atlas-nodescan finding no biome-shaped field anywhere on the node or its data struct. Unresolved — do not rely on it.
         public const int Flags       = 0x32F; // (community) u8: bit0 unlocked, bit1 visited
-        public const int GridPos     = 0x310;  // ✓ live 2026-09-05 StdTuple2D<int> X[-48..31] Y[16..127] — the node-graph key. 2026-09-05: was 0x320. // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
+        public const int GridPos     = 0x320;  // ✓ live 2026-12-07 (Nov 17 build, back at 0x320) X[-32..47] Y[-32..63], 651/651 distinct (--atlas-graph). Was 0x310 on 2026-09-05 (StdTuple2D<int> X[-48..31] Y[16..127]) — the node-graph key. 2026-09-05: was 0x320. // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
         public const int Completion  = 0x339; // (community) u8 per-node completion id
         public const int ContentVec  = 0x350; // (community) StdVector begin (content list); End @ +0x358
 

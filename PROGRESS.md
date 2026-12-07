@@ -12,9 +12,13 @@ only wanted rewards. Default: Divine Orb, Hinekora's Lock, Mirror of Kalandra (p
 tiered by poe.ninja price, T0 >= 50 div and T1 >= 5 div (editable), unpriced uniques fail open. Other currency
 (id starts "Currency") stays off unless switched on. `RadarApp.HideoutRewardVerdict`; `/api/atlas` `hideouts[]`
 carries tier/div/show.
-Also fixed: `AtlasPanel.UiRootChildIndex` 22 -> 21 (Nov 17 drift; it made the overlay read the atlas as closed,
-so `ReadNodes` returned 0). NOT yet verified end to end: the realm went down for maintenance mid-session, so
-`--atlas-readnodes` (now prints HIDEOUT lines) still needs one run with the atlas open. After a patch: open the
+Also fixed (Nov 17 drift; together they made `ReadNodes` return 0, so the overlay's atlas has been blank since):
+`AtlasPanel.UiRootChildIndex` 22 -> 21 and `AtlasNode.GridPos` 0x310 -> 0x320 (Y is now negative too, so the
+class detector's grid range was widened). Verified live in the new league: 651 nodes, 650-node graph, current grid.
+**Open:** `AtlasNode.DataStatus` 0x2BC drifted (468/651 nodes read "completed" on a fresh atlas, which
+`AtlasHideCompleted` then hides); `--atlas-gridscan` found no {accessible/completed/locked}-shaped byte in
+0x270..0x300. `--atlas-readnodes` now prints which gate fails when it returns 0. Live check 2026-12-07 (new league): reader path works; this league's atlas has only 3 claimable hideouts,
+no player hideouts yet, so reward marking is untested in the overlay (rewards were read on the old league's atlas). After a patch: open the
 atlas, run `--atlas-hideouts`, re-pin the two node offsets + row Name offset from the sniff and the panel index
 from its first line.
 

@@ -439,6 +439,15 @@ if (HasFlag(args, "--atlas-readnodes"))
     if (nodes.Count == 0) { Thread.Sleep(200); nodes = atlas.ReadNodes(igs2); }
     var t1 = sw.ElapsedMilliseconds;
     var n2 = atlas.ReadNodes(igs2);      // cached fast path
+    if (n2.Count == 0)
+    {   // Which ReadNodes gate failed: panel open-gate, class detection, or canvas visibility (private, via reflection).
+        var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var ui = SafePtr(reader, igs2 + Poe2.InGameState.UiRoot);
+        bool Call(string m, nint a) => (bool)typeof(POE2Radar.Core.Game.Poe2Atlas).GetMethod(m, bf)!.Invoke(atlas, new object[] { a })!;
+        var open = Call("AtlasPanelOpen", ui); var det = Call("DetectNodeClass", ui);
+        var cv = (nint)typeof(POE2Radar.Core.Game.Poe2Atlas).GetField("_nodeCanvas", bf)!.GetValue(atlas)!;
+        Console.WriteLine($"  gates: panelOpen={open} detect={det} canvas=0x{cv:X} canvasVisible={(cv != 0 && Call("HierarchicallyVisible", cv))}");
+    }
     for (var pass = 0; pass < 60 && !atlas.AllTagsResolved; pass++) n2 = atlas.ReadNodes(igs2);   // tag resolve is budgeted per call
     foreach (var h in n2.Where(n => n.HideoutOwner.Length > 0 || n.Tags.Contains("Claimable Hideout")).OrderBy(n => n.HideoutReward))
         Console.WriteLine($"  HIDEOUT grid=({h.GridX},{h.GridY}) map=\"{h.MapName}\" owner=\"{h.HideoutOwner}\" reward=\"{h.HideoutReward}\" tags=[{string.Join(", ", h.Tags)}]");
