@@ -72,6 +72,17 @@ new exe to `poe2-builds`, counts the GameState AOB and starts a headless analysi
 6. When servers open: run the overlay (health check from HANDOFF_FEATURES stage 1 if built, else Research
    `--verify-fields` elevated) for a 10-minute live confirmation. Static results are candidates until then.
 
+## Atlas offsets (live probes; added 2026-12-07)
+
+The Nov 17 build moved every atlas field the overlay uses and blanked its atlas until 2026-12-07. Current values
+(`Poe2Offsets.cs`): `AtlasPanel.UiRootChildIndex 21`, `AtlasNode.GridPos 0x320`, `AtlasNode.DataStatus 0x2CF`
+(nodeData; bit0 accessible, bit1 completed), `AtlasGraph.ConnectionsVec 0x590`, player hideouts
+`AtlasNode.HideoutOwner 0x3B0` (std::wstring) / `HideoutReward 0x3D0` (EndgamePlayerHideoutRewards.dat row; +0x3D8 =
+file object), `HideoutRewardRow.Id 0x00` / `.Name 0x1E` (row stride 0x5A). Static anchors: xrefs to
+"Data/Balance/EndgamePlayerHideoutRewards.dat" and "Data/Balance/EndgameMaps.dat". Live re-check after a patch,
+with the Atlas open: `--atlas-hideouts`, `--atlas-graph`, `--atlas-readnodes`; after one finished map on a fresh
+atlas, `--atlas-statusdiff`. The 6:00 AM 1.0 RE task tries the static anchors for 25 minutes after the core offsets.
+
 ## RE levels (what to expect)
 
 1. Offsets shift: tools / anchors handle it (every patch so far: Jun, Jul, Sep, Nov 2026).
