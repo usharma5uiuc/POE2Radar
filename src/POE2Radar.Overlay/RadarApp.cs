@@ -2558,7 +2558,13 @@ public sealed partial class RadarApp : IDisposable
                     unlocked = n.Unlocked, visited = n.Visited, visible = n.Visible,
                     accessible = n.Accessible, completed = n.Completed, kind = n.Kind,
                     x = (int)n.X, y = (int)n.Y, map = n.MapName, tags = n.Tags,
+                    hideoutOwner = n.HideoutOwner, hideoutReward = n.HideoutReward,
                 }),
+            // Player hideouts on the atlas (owner + reward), best rewards first by name. Also surfaced as
+            // "Reward: X" / "Player Hideout" tags, so they can be ringed/routed/arrowed like any content.
+            hideouts = nodes.Where(n => n.HideoutReward.Length > 0 || n.HideoutOwner.Length > 0)
+                .OrderBy(n => n.HideoutReward).Select(n => new { reward = n.HideoutReward, owner = n.HideoutOwner,
+                    map = n.MapName, completed = n.Completed, grid = $"{n.GridX},{n.GridY}", el = ((long)n.Element).ToString() }),
         };
     }
 

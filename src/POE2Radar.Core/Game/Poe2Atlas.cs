@@ -278,7 +278,8 @@ public sealed class Poe2Atlas
         float X, float Y, float W, float H, float Scale, bool Visible, int IconType,
         int GridX, int GridY, string MapName, string MapCode, IReadOnlyList<string> Tags,
         bool Accessible, bool Completed, string Kind,
-        string MapType, string MapGroup, IReadOnlyList<string> MapDataTags)
+        string MapType, string MapGroup, IReadOnlyList<string> MapDataTags,
+        string HideoutOwner, string HideoutReward)
     {
         /// <summary>The node's atlas grid coordinate (<see cref="Poe2Offsets.AtlasNode.GridPos"/>) — the
         /// key into the connection graph for routing (unique per node; stable while the atlas is open).</summary>
@@ -300,7 +301,7 @@ public sealed class Poe2Atlas
     // row (validated live 2026-06-07): the headline content @ row+0x38 → contentRow+0x30 name, plus the
     // league mechanics from the stats list @ row+0x50 (stat ids "map_atlas_node_has_<mechanic>"). Cached
     // (content is stable while the atlas is open) and resolved at a bounded rate to avoid a tick hitch.
-    private readonly Dictionary<nint, (string code, string map, string[] content, AtlasMapData.MapMeta meta)> _tagCache = new();
+    private readonly Dictionary<nint, (string code, string map, string[] content, AtlasMapData.MapMeta meta, string owner, string reward)> _tagCache = new();
     private static readonly string[] NoTags = Array.Empty<string>();
 
     // Atlas CONNECTION GRAPH (grid coord → neighbour grid coords), read from the canvas's edge vector
@@ -431,12 +432,12 @@ public sealed class Poe2Atlas
             if (!_tagCache.TryGetValue(el, out var resolved))
             {
                 if (resolveBudget > 0) { resolved = ResolveTags(el); _tagCache[el] = resolved; resolveBudget--; }
-                else { resolved = ("", "", NoTags, default); allCached = false; } // budget spent — retried next call (not cached)
+                else { resolved = ("", "", NoTags, default, "", ""); allCached = false; } // budget spent — retried next call (not cached)
             }
             var kind = Classify(resolved.code);   // map-archetype class (Citadel/Boss/Tower/Unique/Merchant/Normal) — first-class track target
             var meta = resolved.meta;             // offline maps.json classification (type/group/tags); default when unmapped
             outNodes.Add(new AtlasNodeLive(el, id, content, state, biome, flags, compl, x, y, w, h, scale, visible, iconType, gridX, gridY, resolved.map, resolved.code, resolved.content, accessible, completed, kind,
-                meta.Type ?? "", meta.Group ?? "", meta.Tags ?? NoTags));
+                meta.Type ?? "", meta.Group ?? "", meta.Tags ?? NoTags, resolved.owner, resolved.reward));
         }
         if (matched < 8) { Invalidate(); return false; }          // canvas no longer the node container
         AllTagsResolved = allCached;   // true once every node's tags are cached (seed defaults only then)
@@ -747,7 +748,7 @@ public sealed class Poe2Atlas
         return "";
     }
 
-    private (string code, string map, string[] content, AtlasMapData.MapMeta meta) ResolveTags(nint el)
+    private (string code, string map, string[] content, AtlasMapData.MapMeta meta, string owner, string reward) ResolveTags(nint el)
     {
         // Map NAME: node +0x300 → EndgameMaps row; its +0x00 → the WorldAreas row, which holds
         // {+0x00 → Id "MapXxx",  +0x08 → the LOCALIZED display name}. We now read +0x08 (the game's real
@@ -839,7 +840,35 @@ public sealed class Poe2Atlas
         foreach (var bc in BadgeContentsNoLock(el))
             if (!tags.Contains(bc)) tags.Add(bc);
 
-        return (code, map, tags.Count == 0 ? NoTags : tags.ToArray(), meta);
+        // Player hideouts: owner + reward, surfaced as tags so the dashboard filters, highlight/route/arrow
+        // rules and mark labels pick them up with no extra plumbing. Reward tag first so it labels the mark.
+        var (owner, reward) = ReadHideout(el);
+        if (reward.Length > 0) { tags.Insert(0, "Reward: " + reward); tags.Add("Player Hideout"); }
+        else if (owner.Length > 0) tags.Add("Player Hideout");
+        else if (EndgameMapCode(el).EndsWith("_Claimable", StringComparison.Ordinal)) tags.Add("Claimable Hideout");
+
+        return (code, map, tags.Count == 0 ? NoTags : tags.ToArray(), meta, owner, reward);
+    }
+
+    /// <summary>Player-hideout owner ("Name#1234") and reward display name ("Headhunter", "10x Exalted Orb");
+    /// both empty on ordinary nodes. See <see cref="Poe2Offsets.AtlasNode.HideoutOwner"/>.</summary>
+    private (string owner, string reward) ReadHideout(nint el)
+    {
+        var owner = OffsetHealth.ReadStdWString(_reader, el + Poe2.AtlasNode.HideoutOwner).TrimEnd(' ');
+        if (!owner.Contains('#')) owner = "";                     // account names are always "Name#1234"
+        var row = Ptr(el + Poe2.AtlasNode.HideoutReward);
+        var np = row == 0 ? 0 : Ptr(row + Poe2.HideoutRewardRow.Name);
+        var reward = np == 0 ? "" : _reader.ReadStringUtf16(np, 64).Trim();
+        if (!LooksLikeName(reward)) { var ip = row == 0 ? 0 : Ptr(row + Poe2.HideoutRewardRow.Id); reward = ip == 0 ? "" : _reader.ReadStringUtf16(ip, 64).Trim(); }
+        return (owner, LooksLikeName(reward) ? reward : "");
+    }
+
+    /// <summary>Raw EndgameMaps code via node +0x300 → row → UTF-16 ("MapHideoutCanal_Claimable").</summary>
+    private string EndgameMapCode(nint el)
+    {
+        var row = Ptr(el + Poe2.AtlasNode.MapNodeId);
+        var p = row == 0 ? 0 : Ptr(row);
+        return p == 0 ? "" : _reader.ReadStringUtf16(p, 64);
     }
 
     /// <summary>Read a NUL/garbage-terminated ASCII run at <paramref name="addr"/> (stat ids are ASCII).</summary>

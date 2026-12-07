@@ -405,6 +405,9 @@ if (HasFlag(args, "--atlas-xform"))
 if (HasFlag(args, "--atlas-probe"))
     return RunAtlasProbe(process, reader);
 
+if (HasFlag(args, "--atlas-hideouts"))
+    return RunAtlasHideouts(process, reader, TryGetStrArg(args, "--needle") ?? "ideout");
+
 if (HasFlag(args, "--atlas-content"))
     return RunAtlasContent(process, reader);
 
@@ -436,6 +439,9 @@ if (HasFlag(args, "--atlas-readnodes"))
     if (nodes.Count == 0) { Thread.Sleep(200); nodes = atlas.ReadNodes(igs2); }
     var t1 = sw.ElapsedMilliseconds;
     var n2 = atlas.ReadNodes(igs2);      // cached fast path
+    for (var pass = 0; pass < 60 && !atlas.AllTagsResolved; pass++) n2 = atlas.ReadNodes(igs2);   // tag resolve is budgeted per call
+    foreach (var h in n2.Where(n => n.HideoutOwner.Length > 0 || n.Tags.Contains("Claimable Hideout")).OrderBy(n => n.HideoutReward))
+        Console.WriteLine($"  HIDEOUT grid=({h.GridX},{h.GridY}) map=\"{h.MapName}\" owner=\"{h.HideoutOwner}\" reward=\"{h.HideoutReward}\" tags=[{string.Join(", ", h.Tags)}]");
     Console.WriteLine($"ReadNodes: {nodes.Count} nodes (first {t1}ms, cached {sw.ElapsedMilliseconds - t1}ms). " +
         $"visible={n2.Count(n => n.Visible)} hasContent={n2.Count(n => n.HasContent)} unvisited={n2.Count(n => !n.Visited)} unlocked={n2.Count(n => n.Unlocked)}");
     Console.WriteLine("biome histogram: " + string.Join(" ", n2.GroupBy(n => n.Biome).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}")));
@@ -7860,6 +7866,58 @@ static int RunAtlasResolve(ProcessHandle process, MemoryReader reader)
 // the child TAG elements (each child's +0x300/+0x310 + size) — and histograms the content-type ids on
 // the current atlas. Run it, then hover a node whose modifier you KNOW (read the tooltip) and re-run:
 // the "NODE UNDER CURSOR" dump correlates that id → name. Build the id→name table from those examples.
+// Atlas HIDEOUT/strings census: every drawn node's EndgameMaps code/name (+0x300 row), its badge strings
+// (child/grandchild +0x300) and a 0x400-byte pointer-string sniff. Prints the code + badge histograms and
+// every node where any string contains --needle (default "ideout"), to locate per-node hideout rewards.
+static int RunAtlasHideouts(ProcessHandle process, MemoryReader reader, string needle)
+{
+    var (_, igs, _, _) = ResolveChain(process, reader);
+    if (igs == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    var (vt, canvas, nodes) = FindAtlasNodeClass(reader, igs);
+    if (vt == 0) { Console.Error.WriteLine("FAIL: no node class (open the Atlas MAP view)."); return 1; }
+    if (canvas != 0)
+    {
+        var cf = SafePtr(reader, canvas + 0x10); reader.TryReadStruct<nint>(canvas + 0x18, out var cl);
+        var kids = new List<nint>();
+        for (long i = 0; cf != 0 && i < ((long)cl - (long)cf) / 8 && i < 20000; i++) { var ch = SafePtr(reader, cf + (nint)(i * 8)); if (ch != 0 && SafePtr(reader, ch) == vt) kids.Add(ch); }
+        if (kids.Count >= 8) nodes = kids;
+    }
+    // Which UiRoot child holds the canvas (= Poe2.AtlasPanel.UiRootChildIndex, the overlay's cheap open-gate).
+    var uiRoot = SafePtr(reader, igs + Poe2.InGameState.UiRoot);
+    var rf = SafePtr(reader, uiRoot + 0x10); reader.TryReadStruct<nint>(uiRoot + 0x18, out var rl);
+    for (var a = canvas; a != 0 && a != uiRoot; a = SafePtr(reader, a + Poe2.UiElement.Parent))
+        for (long i = 0; rf != 0 && i < ((long)rl - (long)rf) / 8 && i < 512; i++)
+            if (SafePtr(reader, rf + (nint)(i * 8)) == a)
+                Console.WriteLine($"atlas panel = UiRoot child [{i}] 0x{a:X} (committed index {Poe2.AtlasPanel.UiRootChildIndex})");
+    string? Str(nint a) { if (a == 0) return null; var w = reader.ReadStringUtf16(a, 80); return Printable(w) ? w : null; }
+    IEnumerable<nint> Kids(nint el) { var f = SafePtr(reader, el + 0x10); reader.TryReadStruct<nint>(el + 0x18, out var l); for (long i = 0; f != 0 && i < ((long)l - (long)f) / 8 && i < 64; i++) { var c = SafePtr(reader, f + (nint)(i * 8)); if (c != 0) yield return c; } }
+    var codes = new Dictionary<string, int>(); var badges = new Dictionary<string, int>(); var hits = 0;
+    Console.WriteLine($"ATLAS HIDEOUT CENSUS - {nodes.Count} nodes, class 0x{vt:X}, needle \"{needle}\"\n");
+    foreach (var n in nodes)
+    {
+        var row = SafePtr(reader, n + 0x300);
+        var code = Str(SafePtr(reader, row)) ?? "?"; var name = Str(SafePtr(reader, row + 8)) ?? "?";
+        codes[code] = codes.GetValueOrDefault(code) + 1;
+        var bl = new List<string>();
+        foreach (var c in Kids(n)) { if (Str(SafePtr(reader, c + 0x300)) is { } b) bl.Add($"c:{b}"); foreach (var g in Kids(c)) if (Str(SafePtr(reader, g + 0x300)) is { } gb) bl.Add($"g:{gb}"); }
+        foreach (var b in bl) badges[b] = badges.GetValueOrDefault(b) + 1;
+        var sniff = SniffPointerStrings(reader, n, 0x400, 40);
+        var all = string.Join(" | ", new[] { code, name }.Concat(bl).Concat(sniff));
+        if (all.Contains(needle, StringComparison.OrdinalIgnoreCase) && hits++ < 40)
+        {
+            reader.TryReadStruct<uint>(n + 0x320, out var gx); reader.TryReadStruct<uint>(n + 0x324, out var gy);
+            Console.WriteLine($"HIT node 0x{n:X} row 0x{row:X} code={code} name=\"{name}\" grid=({gx},{gy})");
+            Console.WriteLine($"    badges: {string.Join(", ", bl)}");
+            Console.WriteLine($"    sniff : {string.Join(" ", sniff)}");
+        }
+    }
+    Console.WriteLine($"\n{hits} node(s) matched \"{needle}\".\n\nMAP CODES:");
+    foreach (var kv in codes.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Value,5}  {kv.Key}");
+    Console.WriteLine("\nBADGES:");
+    foreach (var kv in badges.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Value,5}  {kv.Key}");
+    return 0;
+}
+
 static int RunAtlasContent(ProcessHandle process, MemoryReader reader)
 {
     var (_, igs, _, _) = ResolveChain(process, reader);

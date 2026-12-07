@@ -1,5 +1,19 @@
 # PROGRESS (handoff)
 
+**Start here (2026-12-07, latest): atlas player-hideout rewards.** GGG added server-side player hideouts to the
+atlas (no client patch; exe still the Nov 17 build). Found live with the new `Research --atlas-hideouts` census
+(every node's EndgameMaps code/name, badges, pointer-string sniff; matches `--needle`, default "ideout"):
+player hideout node `+0x3B0` = std::wstring owner "Name#1234", `+0x3D0` = EndgamePlayerHideoutRewards.dat row
+(`+0x00` id "Headhunter"/"CurrencyAddModToRarex10", `+0x1E` display "Headhunter"/"10x Exalted Orb"; row stride
+0x5A). Claimable hideout maps have no owner/reward; their code ends `_Claimable`. `Poe2Atlas.ResolveTags` adds
+tags "Reward: X" (first, so it labels the mark), "Player Hideout", "Claimable Hideout"; `AtlasNodeLive` gained
+`HideoutOwner`/`HideoutReward`; `/api/atlas` gained `hideouts[]`; dashboard filter category "Hideout".
+Also fixed: `AtlasPanel.UiRootChildIndex` 22 -> 21 (Nov 17 drift; it made the overlay read the atlas as closed,
+so `ReadNodes` returned 0). NOT yet verified end to end: the realm went down for maintenance mid-session, so
+`--atlas-readnodes` (now prints HIDEOUT lines) still needs one run with the atlas open. After a patch: open the
+atlas, run `--atlas-hideouts`, re-pin the two node offsets + row Name offset from the sniff and the panel index
+from its first line.
+
 **Start here (2026-12-06, latest): 1.0 launch day is automated (outside the repo).** `..\poe2-launch-day\Poe2LaunchDay.ps1`
 plus Windows tasks: preflight Thu Dec 10 10 PM, watchdog every 5 min Fri Dec 11 1:01 AM to 1 PM (starts `PathOfExile.exe` when
 the realm goes down, relaunches until GGG's patch shows in `logs\Client.txt`, done = `[ENGINE] Init` after the new

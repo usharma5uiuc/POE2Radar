@@ -634,6 +634,12 @@ public static class Poe2
                                                // 2026-09-05: was 0x2CF, which now reads a CONSTANT — so every node reported
                                                // Completed=true and `atlasHideCompleted` hid the entire atlas. Re-found by
                                                // --atlas-gridscan's status sweep: {1 x177 accessible, 3 x70 completed, 4 x153 locked}.
+        /// <summary>Player hideout nodes (server-side MTX hideouts, live 2026-12-07 on the Nov 17 build; Research
+        /// --atlas-hideouts re-finds both by string sniff). Owner = std::wstring account name "Name#1234" (empty on
+        /// other nodes); Reward = EndgamePlayerHideoutRewards.dat row ptr (null on other nodes; +0x3D8 = the .dat
+        /// file object). Claimable hideout maps have no owner/reward; their EndgameMaps code ends "_Claimable".</summary>
+        public const int HideoutOwner  = 0x3B0;
+        public const int HideoutReward = 0x3D0;
         public const int DataMapId   = 0x290;  // ✓ live 2026-09-05 — ptr chain → UTF-16 "MapXxx" (the ROLLED map). 2026-09-05: was 0x2A0.  // ptr chain → UTF-16 "MapXxx"
     }
 
@@ -671,9 +677,16 @@ public static class Poe2
     /// BFS every retry. <b>If a patch shifts UiRoot's children this index drifts</b> — re-discover by
     /// diffing the DevTree <c>/api/ui-flat</c> tree closed-vs-open (the element whose visible bit flips at
     /// the shallowest stable path). <see cref="ExpectedChildCount"/> is a secondary signature (18 children).</summary>
+    /// <summary>EndgamePlayerHideoutRewards.dat row (packed, unaligned; stride 0x5A). ✓ live 2026-12-07.</summary>
+    public static class HideoutRewardRow
+    {
+        public const int Id   = 0x00; // UTF-16 ptr: "Headhunter", "CurrencyAddModToRarex10"
+        public const int Name = 0x1E; // UTF-16 ptr: display "Headhunter", "10x Exalted Orb"
+    }
+
     public static class AtlasPanel
     {
-        public const int UiRootChildIndex  = 22; // ✓ live 2026-06-08 — stable across a cold restart
+        public const int UiRootChildIndex  = 21; // ✓ live 2026-12-07 (Nov 17 build; was 22). Research --atlas-hideouts prints the live index. A wrong index silently reads the atlas as closed.
         public const int ExpectedChildCount = 18; // ✓ signature (panel had 18 children closed + open)
     }
 
