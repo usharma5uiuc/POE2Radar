@@ -1,7 +1,7 @@
 # PROGRESS (handoff)
 
 **Start here (2026-12-06, latest): 1.0 launch day is automated (outside the repo).** `..\poe2-launch-day\Poe2LaunchDay.ps1`
-plus Windows tasks: preflight Wed Dec 10 10 PM, watchdog every 5 min Thu 1:01 AM to 1 PM (starts `PathOfExile.exe` when
+plus Windows tasks: preflight Thu Dec 10 10 PM, watchdog every 5 min Fri Dec 11 1:01 AM to 1 PM (starts `PathOfExile.exe` when
 the realm goes down, relaunches until GGG's patch shows in `logs\Client.txt`, done = `[ENGINE] Init` after the new
 `Web root`, 12:35 PM hotfix relaunch). Alerts via ntfy (topic in `topic.txt`) and Claude tasks at 10:05 PM, 7:30 AM,
 11:05 AM, 12:45 PM; a static RE task at 6:00 AM writes `RE_1.0.md` on branch `re-1.0`. Offline test: `test-watch.ps1`.
