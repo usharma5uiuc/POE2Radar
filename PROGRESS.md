@@ -15,9 +15,9 @@ carries tier/div/show.
 Also fixed (Nov 17 drift; together they made `ReadNodes` return 0, so the overlay's atlas has been blank since):
 `AtlasPanel.UiRootChildIndex` 22 -> 21 and `AtlasNode.GridPos` 0x310 -> 0x320 (Y is now negative too, so the
 class detector's grid range was widened). Verified live in the new league: 651 nodes, 650-node graph, current grid.
-**Open:** `AtlasNode.DataStatus` 0x2BC drifted (468/651 nodes read "completed" on a fresh atlas, which
-`AtlasHideCompleted` then hides); `--atlas-gridscan` found no {accessible/completed/locked}-shaped byte in
-0x270..0x300. `--atlas-readnodes` now prints which gate fails when it returns 0. Live check 2026-12-07 (new league): reader path works; this league's atlas has only 3 claimable hideouts,
+`AtlasNode.DataStatus` 0x2BC -> 0x2CF (GameHelper's original offset; 468/651 nodes had read "completed" on a
+fresh atlas). Found with the new `--atlas-statusdiff` (run after finishing one map on a fresh atlas: lists bytes
+where the current node is rare). Live after the fix: 4 completed, 9 accessible, auto-routes back (hops 4, 15). `--atlas-readnodes` now prints which gate fails when it returns 0. Live check 2026-12-07 (new league): reader path works; this league's atlas has only 3 claimable hideouts,
 no player hideouts yet, so reward marking is untested in the overlay (rewards were read on the old league's atlas). After a patch: open the
 atlas, run `--atlas-hideouts`, re-pin the two node offsets + row Name offset from the sniff and the panel index
 from its first line.

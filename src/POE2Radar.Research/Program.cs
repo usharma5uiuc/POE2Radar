@@ -405,6 +405,36 @@ if (HasFlag(args, "--atlas-xform"))
 if (HasFlag(args, "--atlas-probe"))
     return RunAtlasProbe(process, reader);
 
+if (HasFlag(args, "--atlas-statusdiff"))
+{
+    // Status-byte re-discovery: on a FRESH atlas after finishing one map, the completed node (= the player's
+    // current node) is the only one with the completed bit. Print every byte in the element (0x280..0x400) and
+    // in nodeData *(*(el+0x10)+0x20) (0x200..0x340) where the current node's value is rare (<= 5 nodes share it).
+    var (_, igsS, _, _) = ResolveChain(process, reader);
+    if (igsS == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    var at = new POE2Radar.Core.Game.Poe2Atlas(reader);
+    var ns = at.ReadNodes(igsS);
+    for (var pass = 0; pass < 60 && ns.Count == 0; pass++) ns = at.ReadNodes(igsS);
+    var cur = at.CurrentNodeGrid();
+    var me = ns.FirstOrDefault(n => cur is { } c && n.GridX == c.X && n.GridY == c.Y);
+    if (ns.Count == 0 || me.Element == 0) { Console.Error.WriteLine($"nodes={ns.Count} current={cur}: open the Atlas."); return 1; }
+    Console.WriteLine($"{ns.Count} nodes, current grid {cur} map \"{me.MapName}\"");
+    nint Data(nint el) { var st = SafePtr(reader, el + Poe2.AtlasNode.DataStorage); return st == 0 ? 0 : SafePtr(reader, st + Poe2.AtlasNode.DataModel); }
+    foreach (var (label, lo, hi, baseOf) in new (string, int, int, Func<nint, nint>)[] { ("element", 0x280, 0x400, e => e), ("nodeData", 0x200, 0x340, Data) })
+        for (var off = lo; off < hi; off++)
+        {
+            var vals = new Dictionary<byte, int>(); byte mine = 0;
+            foreach (var n in ns)
+            {
+                var b0 = baseOf(n.Element); if (b0 == 0 || !reader.TryReadStruct<byte>(b0 + off, out var v)) continue;
+                vals[v] = vals.GetValueOrDefault(v) + 1; if (n.Element == me.Element) mine = v;
+            }
+            if (vals.Count >= 2 && vals.GetValueOrDefault(mine) <= 5)
+                Console.WriteLine($"  {label} +0x{off:X3}: current=0x{mine:X2} ({vals[mine]} node(s))  all: {string.Join(" ", vals.OrderByDescending(k => k.Value).Take(6).Select(k => $"0x{k.Key:X2}x{k.Value}"))}");
+        }
+    return 0;
+}
+
 if (HasFlag(args, "--atlas-hideouts"))
     return RunAtlasHideouts(process, reader, TryGetStrArg(args, "--needle") ?? "ideout");
 

@@ -630,7 +630,7 @@ public static class Poe2
         public const int DataStorage = 0x10;   // *(node+0x10) → storage
         public const int DataModel   = 0x20;   // *(storage+0x20) → nodeData
         public const int DataBiome   = 0x2CE;  // u8 within nodeData
-        public const int DataStatus  = 0x2BC;  // ✓ live 2026-09-05 — u8 within nodeData: bit0 accessible, bit1 completed, bit2 locked.
+        public const int DataStatus  = 0x2CF;  // ✓ live 2026-12-07 (Nov 17 build, back at 0x2CF; --atlas-statusdiff after one map on a fresh atlas: done map = 0x03, 3 nodes). 2026-09-05 was 0x2BC — u8 within nodeData: bit0 accessible, bit1 completed, bit2 locked.
                                                // 2026-09-05: was 0x2CF, which now reads a CONSTANT — so every node reported
                                                // Completed=true and `atlasHideCompleted` hid the entire atlas. Re-found by
                                                // --atlas-gridscan's status sweep: {1 x177 accessible, 3 x70 completed, 4 x153 locked}.
