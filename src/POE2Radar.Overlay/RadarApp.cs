@@ -2611,6 +2611,8 @@ public sealed partial class RadarApp : IDisposable
         ("MapUniqueCastaway",          "#ff9933", false),
     };
 
+    private const int AtlasTargetsSeedVersion = 2;
+
     // Default colour groups (#7), adopted from the plugin's Map Styles. Seeded once (AtlasGroupsSeeded).
     private static readonly (string Name, string Color, string[] Maps)[] DefaultAtlasGroups =
     {
@@ -2630,29 +2632,24 @@ public sealed partial class RadarApp : IDisposable
         if (!_atlas.AllTagsResolved) return;
         var changed = false;
 
-        if (!_settings.AtlasTargetsSeeded)
+        if (_settings.AtlasTargetsSeedVersion < AtlasTargetsSeedVersion)
         {
-            // Resolve each built-in MapId to its live display name so the rules are dashboard-editable.
-            var byCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var n in nodes)
-                if (!string.IsNullOrEmpty(n.MapCode) && !string.IsNullOrEmpty(n.MapName))
-                    byCode.TryAdd(n.MapCode, n.MapName);
-            // ADDITIVE: add each built-in target name to the rule lists if not already present, never
-            // clearing the user's own rules. Seeds once (the AtlasTargetsSeeded guard), independent of the
-            // legacy AtlasRulesInitialized so it also reaches configs from before this preset existed.
+            // ADDITIVE: add each built-in target's display name (from the static maps table, NOT the live
+            // nodes: the atlas streams nodes in as you scroll, so v1 silently skipped far-away Citadels/Halls
+            // and then locked) to the rule lists if not already present, never clearing the user's own rules.
             _settings.AtlasHighlightTags ??= new List<string>();
             _settings.AtlasNavTags ??= new List<string>();
             _settings.AtlasArrowTags ??= new List<string>();
             void AddOnce(List<string> list, string name) { if (!list.Contains(name)) list.Add(name); }
             foreach (var (code, color, on) in BuiltInAtlasTargets)
             {
-                if (!on || !byCode.TryGetValue(code, out var name)) continue;
+                if (!on || AtlasMapData.Shared.Get(code)?.Name is not { Length: > 0 } name) continue;
                 AddOnce(_settings.AtlasHighlightTags, name); // ring
                 AddOnce(_settings.AtlasNavTags, name);       // + auto-route
                 AddOnce(_settings.AtlasArrowTags, name);     // + off-screen arrow
                 _settings.AtlasHighlightColors[name] = color;
             }
-            _settings.AtlasTargetsSeeded = true;
+            _settings.AtlasTargetsSeedVersion = AtlasTargetsSeedVersion;
             _settings.AtlasRulesInitialized = true;
             changed = true;
         }

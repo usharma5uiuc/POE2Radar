@@ -120,7 +120,8 @@ public sealed class RadarSettings
     // Separate guard for the built-in "Map Targets" preset (#6). Distinct from AtlasRulesInitialized so the
     // preset seeds ONCE even on a config from before the preset existed (where RulesInitialized was already
     // true). The seed is ADDITIVE — it only adds the built-in target names/colours, never clears user rules.
-    public bool AtlasTargetsSeeded { get; set; }
+    // Versioned so a fixed seed re-runs once on old configs (v1 skipped targets not streamed in at seed time).
+    public int AtlasTargetsSeedVersion { get; set; }
     // DEBUG: draw EVERY atlas node (overriding the highlight-only rule) — for offset/coverage diagnostics.
     // Off by default: normally only nodes matching AtlasHighlightTags (or manually selected) are drawn.
     public bool AtlasDrawAll { get; set; } = false;
