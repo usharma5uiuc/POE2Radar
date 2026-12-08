@@ -87,6 +87,23 @@ public sealed class PriceBook
     private volatile string? _detectedLeague; // league name read from game memory (Poe2Live.LeagueName)
 
     public double ExPerDivine { get; private set; } = 1;
+
+    // Mature-economy reference: each unique's price RANK among all uniques (percentile, 1 = most expensive),
+    // the highest seen in any league this tool has priced (price_reference.json next to the cache). Every patch
+    // resets the economy: a fresh league has no listings for chase uniques (Mageblood) and deflated prices,
+    // while an old league or Standard is hyperinflated (hundreds of ex per div), so absolute values don't carry
+    // across leagues but ranks do. Callers use it as a tier floor. Low-volume rows are skipped so one troll
+    // listing can't pin a leveling unique at the top forever.
+    private const int ReferenceMinQty = 5;
+    private volatile Dictionary<string, double> _refRank = new(StringComparer.OrdinalIgnoreCase);
+    private string RefPath => Path.Combine(Path.GetDirectoryName(_cachePath) ?? "", "price_reference.json");
+    // The live book's own unique ranks (same rule; empty while the league is too thin to rank).
+    private volatile Dictionary<string, double> _liveRank = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Best price rank (0..1, 1 = most expensive unique) from the live league or the mature reference.</summary>
+    public double UniqueRank(string? name) => Math.Max(ReferenceRank(name),
+        !string.IsNullOrWhiteSpace(name) && _liveRank.TryGetValue(Normalize(name), out var d) ? d : 0);
+    public double ReferenceRank(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && _refRank.TryGetValue(Normalize(name), out var d) ? d : 0;
     public double ExPerChaos { get; private set; } = 1;
     public bool IsLoaded => _byName.Count > 0 || _byArt.Count > 0;
     public int ItemCount => _byArt.Count + _byName.Count;
@@ -101,6 +118,8 @@ public sealed class PriceBook
     {
         _cachePath = cachePath;
         _leagueOverride = string.IsNullOrWhiteSpace(leagueOverride) ? null : leagueOverride.Trim();
+        try { if (File.Exists(RefPath)) _refRank = new(JsonSerializer.Deserialize<Dictionary<string, double>>(File.ReadAllText(RefPath)) ?? new(), StringComparer.OrdinalIgnoreCase); }
+        catch { }
         TryLoadCache();
     }
 
@@ -217,6 +236,7 @@ public sealed class PriceBook
         try
         {
             Status = "fetching…";
+            await SeedReferenceAsync().ConfigureAwait(false);
             league = await ResolveLeagueAsync().ConfigureAwait(false);
             if (string.IsNullOrEmpty(league)) { FetchFailed("no league", league); return; }
             var lg = Uri.EscapeDataString(league);
@@ -245,6 +265,7 @@ public sealed class PriceBook
             _byArt = byArt;
             _byName = byName;
             _league = league;
+            MergeReference(byName);
             _lastFetchUtc = DateTime.UtcNow;
             Status = $"loaded {byName.Count} by name + {byArt.Count} by art for '{league}'";
             SaveCache();
@@ -427,9 +448,53 @@ public sealed class PriceBook
             _lastFetchUtc = dto.FetchedUtc;
             if (dto.ExPerDivine > 0) ExPerDivine = dto.ExPerDivine;
             if (dto.ExPerChaos > 0) ExPerChaos = dto.ExPerChaos;
+            MergeReference(dto.ByName);
             Status = $"cache: {ItemCount} entries for '{_league}'";
         }
         catch (Exception ex) { Status = $"cache load failed: {ex.Message}"; }
+    }
+
+    internal static Dictionary<string, double> UniqueRanks(IEnumerable<(string Name, double Exalted, int Quantity, string Category)> rows)
+    {
+        var u = rows.Where(p => p.Quantity >= ReferenceMinQty && p.Exalted > 0 && p.Category.StartsWith("Unique", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(p => p.Exalted).ToList();
+        var ranks = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < u.Count; i++) ranks[u[i].Name] = u.Count == 1 ? 1 : (double)i / (u.Count - 1);
+        return ranks;
+    }
+
+    private void MergeReference(Dictionary<string, PricedItem> byName, bool live = true)
+    {
+        var ranks = UniqueRanks(byName.Values.Select(p => (Normalize(p.Name), p.Exalted, p.Quantity, p.Category)));
+        if (ranks.Count < 50) { if (live) _liveRank = new(StringComparer.OrdinalIgnoreCase); return; }   // too thin to rank (first hours of a league)
+        if (live) _liveRank = ranks;
+        var r = new Dictionary<string, double>(_refRank, StringComparer.OrdinalIgnoreCase);
+        var changed = false;
+        foreach (var (k, d) in ranks)
+            if (!r.TryGetValue(k, out var old) || d > old) { r[k] = d; changed = true; }
+        if (!changed) return;
+        _refRank = r;
+        try { File.WriteAllText(RefPath, JsonSerializer.Serialize(r)); } catch { }
+    }
+
+    /// <summary>Seed the reference ranks once (when empty) from poe.ninja's most recent ENDED challenge league
+    /// (index-state oldEconomyLeagues): the most mature economy available, and poe.ninja does not price Standard
+    /// uniques at all. Rank-only, so the rate is a dummy 1 and never touches ExPerDivine.</summary>
+    private async Task SeedReferenceAsync()
+    {
+        if (_refRank.Count > 0) return;
+        try
+        {
+            var dto = JsonSerializer.Deserialize<NinjaIndexStateDto>(await Http.GetStringAsync(NinjaIndexState).ConfigureAwait(false), Json);
+            var old = dto?.OldEconomyLeagues?.FirstOrDefault(l => l.Indexed && !l.Hardcore && !l.IsPrivate);
+            if (old == null) return;
+            var byName = new Dictionary<string, PricedItem>(StringComparer.OrdinalIgnoreCase);
+            var byArt = new Dictionary<string, PricedItem>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in UniqueTypes)
+                await FetchUniquesAsync(Uri.EscapeDataString(old.Name), t, byArt, byName, () => 1, _ => { }).ConfigureAwait(false);
+            MergeReference(byName, live: false);
+        }
+        catch { }
     }
 
     private void SaveCache()
@@ -455,8 +520,9 @@ public sealed class PriceBook
     private sealed class NinjaIndexStateDto
     {
         public List<NinjaLeague>? EconomyLeagues { get; set; }
+        public List<NinjaLeague>? OldEconomyLeagues { get; set; }
     }
-    internal sealed record NinjaLeague(string Name, bool Hardcore = false, bool IsPrivate = false);
+    internal sealed record NinjaLeague(string Name, bool Hardcore = false, bool IsPrivate = false, bool Indexed = false);
 
     // poe.ninja overview (both exchange + stash item share this shape).
     private sealed class NinjaOverview

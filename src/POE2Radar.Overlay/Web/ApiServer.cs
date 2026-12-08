@@ -790,8 +790,8 @@ public sealed class ApiServer : IDisposable
         {
             var parsed = JsonSerializer.Deserialize<HideoutRewardSettings>(el.GetRawText(), Json);
             if (parsed == null) return false;
-            parsed.T0MinDiv = Math.Max(0, parsed.T0MinDiv);
-            parsed.T1MinDiv = Math.Clamp(parsed.T1MinDiv, 0, parsed.T0MinDiv);
+            parsed.T0TopPct = Math.Clamp(parsed.T0TopPct, 0, 100);
+            parsed.T1TopPct = Math.Clamp(parsed.T1TopPct, parsed.T0TopPct, 100);
             parsed.Items ??= new();
             h = parsed; return true;
         }

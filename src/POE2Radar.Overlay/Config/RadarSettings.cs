@@ -471,11 +471,13 @@ public sealed class CurrencyExchangeSettings
 public sealed class HideoutRewardSettings
 {
     public bool Enabled { get; set; } = true;
-    public bool ShowT0 { get; set; } = true;        // uniques worth >= T0MinDiv
-    public bool ShowT1 { get; set; } = true;        // uniques worth >= T1MinDiv
+    public bool ShowT0 { get; set; } = true;        // uniques in the top T0TopPct% by price rank
+    public bool ShowT1 { get; set; } = true;        // uniques in the top T1TopPct% by price rank
     public bool ShowUnpriced { get; set; } = true;  // uniques with no price yet (new league, offline): fail open
-    public double T0MinDiv { get; set; } = 50;
-    public double T1MinDiv { get; set; } = 5;
+    // Price RANK among all uniques, not divines: every patch resets the economy and late leagues hyperinflate,
+    // so a fixed div bar means nothing across a league; the ordering of uniques holds.
+    public double T0TopPct { get; set; } = 3;
+    public double T1TopPct { get; set; } = 15;
     public bool Arrow { get; set; } = true;         // off-screen arrow to shown rewards
     // Per-item switches by base name ("10x " quantity prefix stripped). An entry wins over the tier rules.
     public Dictionary<string, bool> Items { get; set; } = new()

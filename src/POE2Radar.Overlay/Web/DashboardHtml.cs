@@ -508,8 +508,8 @@ internal static class DashboardHtml
               <div class="controls" style="gap:14px;flex-wrap:wrap;margin:0 0 6px">
                 <b>Hideout rewards</b>
                 <label title="Mark player hideouts whose reward is switched on"><input type="checkbox" data-hr="enabled"> Module on</label>
-                <label title="Uniques worth at least this many Divine Orbs (poe.ninja)"><input type="checkbox" data-hr="showT0"> T0 uniques &ge; <input type="number" data-hr="t0MinDiv" min="0" step="1" style="width:56px"> div</label>
-                <label title="Uniques worth at least this many Divine Orbs (poe.ninja)"><input type="checkbox" data-hr="showT1"> T1 uniques &ge; <input type="number" data-hr="t1MinDiv" min="0" step="1" style="width:56px"> div</label>
+                <label title="Top N% of all uniques by poe.ninja price rank (this league, or the best rank seen in a mature league)"><input type="checkbox" data-hr="showT0"> T0 uniques: top <input type="number" data-hr="t0TopPct" min="0" max="100" step="1" style="width:56px">%</label>
+                <label title="Top N% of all uniques by poe.ninja price rank (this league, or the best rank seen in a mature league)"><input type="checkbox" data-hr="showT1"> T1 uniques: top <input type="number" data-hr="t1TopPct" min="0" max="100" step="1" style="width:56px">%</label>
                 <label title="Uniques with no price yet (new league or offline)"><input type="checkbox" data-hr="showUnpriced"> Unpriced uniques</label>
                 <label title="Off-screen arrow to marked hideouts"><input type="checkbox" data-hr="arrow"> Arrows</label>
               </div>

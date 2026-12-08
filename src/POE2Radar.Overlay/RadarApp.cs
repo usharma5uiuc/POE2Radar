@@ -2585,10 +2585,15 @@ public sealed partial class RadarApp : IDisposable
         var p = _priceBook.TryByName(name);
         var rate = _priceBook.ExPerDivine;
         var div = p is { } pr && rate > 1 ? pr.Exalted / rate : 0;
+        // Tier by price RANK among uniques (live league or mature reference, whichever is higher), never by
+        // divines: a fresh league prices chase uniques low or not at all, and old leagues hyperinflate.
+        var rank = _priceBook.UniqueRank(name);
         var currency = id.StartsWith("Currency", StringComparison.Ordinal)
             || (p is { } pc && !pc.Category.StartsWith("Unique", StringComparison.OrdinalIgnoreCase));
-        var tier = currency ? "Currency" : (p == null || rate <= 1) ? "Unpriced"
-            : div >= s.T0MinDiv ? "T0" : div >= s.T1MinDiv ? "T1" : "Low";
+        var tier = currency ? "Currency"
+            : rank > 0 && rank >= 1 - s.T0TopPct / 100 ? "T0"
+            : rank > 0 && rank >= 1 - s.T1TopPct / 100 ? "T1"
+            : rank > 0 || div > 0 ? "Low" : "Unpriced";
         if (s.Items != null && s.Items.TryGetValue(name, out var on)) return (on, tier, div);
         return (tier switch { "T0" => s.ShowT0, "T1" => s.ShowT1, "Unpriced" => s.ShowUnpriced, _ => false }, tier, div);
     }
