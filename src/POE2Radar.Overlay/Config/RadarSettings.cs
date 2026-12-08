@@ -103,6 +103,9 @@ public sealed class RadarSettings
     // Atlas highlight rules: only nodes whose content tags include one of these are drawn in-game (the
     // point is to surface content the game hides by default). Set live from the dashboard Atlas tab.
     // Matched case-insensitively against each node's resolved content tags (e.g. "Breach", "Powerful Map Boss").
+    // Master switch for the whole atlas overlay (marks, routes, arrows, hideout scan). Off for the 1.0
+    // launch: the atlas offsets are unverified on 1.0. Set "atlasEnabled": true in config/radar_settings.json to restore.
+    public bool AtlasEnabled { get; set; } = false;
     public List<string> AtlasHighlightTags { get; set; } = new();
     // Tags with the off-screen ARROW enabled: when a matching map is outside render distance, an edge
     // arrow points toward it (for hunting high-value maps you can't zoom out to). Independent of tracking.

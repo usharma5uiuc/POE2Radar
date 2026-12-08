@@ -1520,7 +1520,8 @@ public sealed partial class RadarApp : IDisposable
         // Atlas F10 route — ReadNodes is cheap when the atlas is closed (it gates on the atlas
         // panel's visible bit before any whole-tree scan), so this is safe each world tick. Publishes
         // its own _atlasRender bundle.
-        UpdateAtlas(inGameState);
+        if (_settings.AtlasEnabled) UpdateAtlas(inGameState);
+        else if (!ReferenceEquals(_atlasRender, AtlasRender.Closed)) _atlasRender = AtlasRender.Closed;
 
         // Rune-crafting reward prices — cheap when the panel is closed (the fingerprint walk bails at the
         // visible-gate step). Publishes its own _runeRender bundle.
