@@ -2616,7 +2616,7 @@ public sealed partial class RadarApp : IDisposable
         ("MapUniqueCastaway",          "#ff9933", false),
     };
 
-    private const int AtlasTargetsSeedVersion = 2;
+    private const int AtlasTargetsSeedVersion = 3;   // v3: + the "New Boss" kind (1.0 boss maps)
 
     // Default colour groups (#7), adopted from the plugin's Map Styles. Seeded once (AtlasGroupsSeeded).
     private static readonly (string Name, string Color, string[] Maps)[] DefaultAtlasGroups =
@@ -2654,6 +2654,11 @@ public sealed partial class RadarApp : IDisposable
                 AddOnce(_settings.AtlasArrowTags, name);     // + off-screen arrow
                 _settings.AtlasHighlightColors[name] = color;
             }
+            // 1.0 boss/castle maps the offline table doesn't know yet (Poe2Atlas.NewBossKind), tracked by kind.
+            AddOnce(_settings.AtlasHighlightTags, Poe2Atlas.NewBossKind);
+            AddOnce(_settings.AtlasNavTags, Poe2Atlas.NewBossKind);
+            AddOnce(_settings.AtlasArrowTags, Poe2Atlas.NewBossKind);
+            _settings.AtlasHighlightColors[Poe2Atlas.NewBossKind] = "#ff4d4d";
             _settings.AtlasTargetsSeedVersion = AtlasTargetsSeedVersion;
             _settings.AtlasRulesInitialized = true;
             changed = true;
@@ -2823,7 +2828,9 @@ public sealed partial class RadarApp : IDisposable
             bool foggedIconNode = contentIcons is { Count: > 0 } && !n.Visible;
             if (!_settings.AtlasDrawAll && !isTracked && !isNav && !isArrow && !foggedIconNode) continue;
             var matched = mTrack ?? mNav ?? mArrow;
-            var label = matched ?? (isTracked || isNav || isArrow
+            // "New Boss" is a kind, not a name: label with the map itself so each new boss gets its own arrow.
+            var newBossName = matched == Poe2Atlas.NewBossKind && !string.IsNullOrEmpty(n.MapName) ? n.MapName : null;
+            var label = newBossName ?? matched ?? (isTracked || isNav || isArrow
                 ? (n.Tags is { Count: > 0 } ? n.Tags[0] : (string.IsNullOrEmpty(n.MapName) ? null : n.MapName))
                 : null);   // icon-only fogged marks carry no label (icons alone)
             string? color = matched != null && _settings.AtlasHighlightColors.TryGetValue(matched, out var c) ? c

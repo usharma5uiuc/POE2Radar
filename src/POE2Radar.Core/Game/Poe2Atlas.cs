@@ -47,6 +47,10 @@ public sealed class Poe2Atlas
     /// content like a boss modifier isn't reachable; this is the map TYPE's inherent class.)</summary>
     public static string Classify(string code)
     {
+        // Boss-like map codes the offline 0.5 table (atlas_maps.json) doesn't know: the 1.0 endgame adds new
+        // boss/castle content whose codes aren't datamined yet. Tracked by default until they get names.
+        if (code.StartsWith("Map", StringComparison.Ordinal) && AtlasMapData.Shared.Get(code) == null
+            && NewBossHints.Any(h => code.Contains(h, StringComparison.OrdinalIgnoreCase))) return NewBossKind;
         if (code.Contains("Citadel", StringComparison.Ordinal)) return "Citadel";
         if (code.Contains("UberBoss", StringComparison.Ordinal)) return "Boss";
         if (code.Contains("HildaCampsite", StringComparison.Ordinal) || code.Contains("Wildwood", StringComparison.Ordinal)) return "Unique";
@@ -55,6 +59,11 @@ public sealed class Poe2Atlas
         if (code.Contains("Tower", StringComparison.Ordinal)) return "Tower";
         return "Normal";
     }
+
+    public const string NewBossKind = "New Boss";
+    private static readonly string[] NewBossHints =
+        { "UberBoss", "Boss", "Pinnacle", "Castle", "Fortress", "Stronghold", "Siege", "Lord", "Treasury",
+          "Conquer", "Citadel", "Keep", "Bastion" };
 
     /// <summary>One map type present in the current atlas region (resolved to its archetype code/name).</summary>
     public readonly record struct RegionMap(string Code, string Name, string Kind, long Record);
