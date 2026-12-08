@@ -2780,6 +2780,7 @@ public sealed partial class RadarApp : IDisposable
         var gridToPoint = new Dictionary<(int, int), AtlasPoint>(nodes.Count);
         var trackedGrids = new List<(int, int)>();
         var gridColor = new Dictionary<(int, int), string?>();
+        var priorityGrids = new HashSet<(int, int)>();   // hideout rewards: exempt from the route cap
         foreach (var n in nodes) gridToPoint[n.Grid] = new AtlasPoint(n.Element, n.X, n.Y);
         foreach (var n in nodes)
         {
@@ -2828,7 +2829,7 @@ public sealed partial class RadarApp : IDisposable
                 color = "#f2c14e";
             }
             // Route to NAV tiles that aren't already done — independent of the ring/arrow toggles.
-            if (isNav && !n.Completed) { trackedGrids.Add(n.Grid); gridColor[n.Grid] = color; }
+            if (isNav && !n.Completed) { trackedGrids.Add(n.Grid); gridColor[n.Grid] = color; if (hideout.Show) priorityGrids.Add(n.Grid); }
             marks.Add(new AtlasMark(n.X, n.Y, isTracked, n.HasContent, n.Visited, n.Unlocked, n.Biome, n.IconType, label, color, isArrow, isNav, n.Element, contentIcons, n.Visible, hideout.Show));
         }
 
@@ -2852,13 +2853,15 @@ public sealed partial class RadarApp : IDisposable
                 {
                     int hops = kv.Value.Count - 1;
                     if (hops <= 0) continue;                                       // already on the tile
-                    if (_settings.AtlasAutoRouteMaxHops > 0 && hops > _settings.AtlasAutoRouteMaxHops) continue;
+                    var prio = priorityGrids.Contains(kv.Key);
+                    if (autoRoutes.Count >= 30 && !prio) continue;                 // past the cap: hideout rewards only
+                    if (!prio && _settings.AtlasAutoRouteMaxHops > 0 && hops > _settings.AtlasAutoRouteMaxHops) continue;
                     var pts = new List<AtlasPoint>(kv.Value.Count);
                     foreach (var gp in kv.Value) if (gridToPoint.TryGetValue(gp, out var ep)) pts.Add(ep);
                     if (pts.Count < 2) continue;
                     gridColor.TryGetValue(kv.Key, out var col);
                     autoRoutes.Add(new AtlasAutoSpec(pts, col, hops));
-                    if (autoRoutes.Count >= 30) break;                            // keep the view readable
+                    if (autoRoutes.Count >= 30 && priorityGrids.Count == 0) break;   // keep the view readable
                 }
             }
         }
