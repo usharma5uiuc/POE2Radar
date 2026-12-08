@@ -2604,9 +2604,9 @@ public sealed partial class RadarApp : IDisposable
         ("MapMothersoul_Male",         "#e0b341", true),   // Halls
         ("MapMothersoul_Female",       "#e0b341", true),
         ("MapDerelictMansion",         "#058f3b", true),   // green specials
-        ("MapCavernCity",              "#058f3b", true),
-        ("MapVaalVault",               "#058f3b", true),
-        ("MapUberBoss_JadeCitadel",    "#058f3b", true),
+        ("MapCavernCity",              "#058f3b", false),
+        ("MapVaalVault",               "#058f3b", false),
+        ("MapUberBoss_JadeCitadel",    "#058f3b", false),
         ("MapUniqueUntaintedParadise", "#ff9933", false),  // orange uniques (off by default)
         ("MapUniqueCastaway",          "#ff9933", false),
     };
@@ -2793,7 +2793,7 @@ public sealed partial class RadarApp : IDisposable
             // Hideout Rewards module: a wanted player-hideout reward rings the node (+ arrow), labelled with the reward.
             var hideout = _settings.HideoutRewards.Enabled && n.HideoutReward.Length > 0
                 ? HideoutRewardVerdict(n.HideoutReward, n.HideoutRewardId) : default;
-            if (hideout.Show) { isTracked = true; isArrow |= _settings.HideoutRewards.Arrow; }
+            if (hideout.Show) { isTracked = true; isNav = true; isArrow |= _settings.HideoutRewards.Arrow; }   // rare: always route
 
             // #3 declutter: hide done maps (and optionally accessible-now ones). F10 route endpoints are
             // drawn separately (BuildAtlasRoute), so they survive. Completed maps are already nav-excluded.
@@ -2822,14 +2822,14 @@ public sealed partial class RadarApp : IDisposable
                 : null);   // icon-only fogged marks carry no label (icons alone)
             string? color = matched != null && _settings.AtlasHighlightColors.TryGetValue(matched, out var c) ? c
                 : (groupColor != null && !string.IsNullOrEmpty(n.MapName) && groupColor.TryGetValue(n.MapName, out var gc) ? gc : null);
-            if (hideout.Show && matched == null)
+            if (hideout.Show)   // the reward is the point of the mark, so it beats any map-rule label
             {
                 label = hideout.Tier is "T0" or "T1" ? $"{n.HideoutReward} ({hideout.Tier})" : n.HideoutReward;
                 color = "#f2c14e";
             }
             // Route to NAV tiles that aren't already done — independent of the ring/arrow toggles.
             if (isNav && !n.Completed) { trackedGrids.Add(n.Grid); gridColor[n.Grid] = color; }
-            marks.Add(new AtlasMark(n.X, n.Y, isTracked, n.HasContent, n.Visited, n.Unlocked, n.Biome, n.IconType, label, color, isArrow, isNav, n.Element, contentIcons, n.Visible));
+            marks.Add(new AtlasMark(n.X, n.Y, isTracked, n.HasContent, n.Visited, n.Unlocked, n.Biome, n.IconType, label, color, isArrow, isNav, n.Element, contentIcons, n.Visible, hideout.Show));
         }
 
         // ── Auto-routing (improvement 1): "you are here" + a route to each tracked tile ──────────────

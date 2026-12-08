@@ -369,7 +369,7 @@ public sealed class OverlayRenderer : IDisposable
                 if (n.Arrow)
                 {
                     var d = (sx - ccx) * (sx - ccx) + (sy - ccy) * (sy - ccy);
-                    if (!_arrowBest.TryGetValue(key, out var best) || d < best.D) _arrowBest[key] = (d, sx, sy, col, n.Label);
+                    if (!_arrowBest.TryGetValue(key, out var best) || d < best.D) _arrowBest[key] = (d, sx, sy, col, n.Label, n.Priority);
                 }
                 continue;
             }
@@ -427,7 +427,7 @@ public sealed class OverlayRenderer : IDisposable
                 rt.DrawText(label, _tf!, new Rect(lx, ly, lx + lw + 40f, ly + 18f), _bText!, DrawTextOptions.Clip);
             }
         }
-        foreach (var a in _arrowBest.Where(kv => !_arrowOnScreen.Contains(kv.Key)).Select(kv => kv.Value).OrderBy(v => v.D).Take(MaxAtlasArrows))
+        foreach (var a in _arrowBest.Where(kv => !_arrowOnScreen.Contains(kv.Key)).Select(kv => kv.Value).OrderByDescending(v => v.P).ThenBy(v => v.D).Take(MaxAtlasArrows))   // hideout rewards first
             DrawAtlasArrow(rt, a.X, a.Y, ccx, ccy, W, H, a.Col, a.Label);
     }
 
@@ -519,7 +519,7 @@ public sealed class OverlayRenderer : IDisposable
     /// you can pan toward high-value maps you can't zoom out far enough to see. Clamped to a screen-edge
     /// inset, coloured by the rule, labelled with the map/content.</summary>
     private const int MaxAtlasArrows = 12;
-    private readonly Dictionary<string, (float D, float X, float Y, Color4 Col, string? Label)> _arrowBest = new();
+    private readonly Dictionary<string, (float D, float X, float Y, Color4 Col, string? Label, bool P)> _arrowBest = new();
     private readonly HashSet<string> _arrowOnScreen = new();
 
     private void DrawAtlasArrow(ID2D1RenderTarget rt, float sx, float sy, float cx, float cy, float W, float H, Color4 col, string? label)
