@@ -539,6 +539,7 @@ public sealed class ApiServer : IDisposable
         atlasGroups = _settings.AtlasGroups,
         // Control Center feature switches.
         drawAllLandmarkPaths = _settings.DrawAllLandmarkPaths,
+        atlasEnabled = _settings.AtlasEnabled,
         atlasDrawAll = _settings.AtlasDrawAll,
         atlasShowRoute = _settings.AtlasShowRoute,
         atlasAutoRoute = _settings.AtlasAutoRoute,
@@ -585,6 +586,7 @@ public sealed class ApiServer : IDisposable
                     _settings.ZoomPanelCorner = p.Value.GetString()!; applied.Add(p.Name); break;
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
                 case "drawAllLandmarkPaths" when TryBool(p.Value, out var b): _settings.DrawAllLandmarkPaths = b; applied.Add(p.Name); break;
+                case "atlasEnabled" when TryBool(p.Value, out var b): _settings.AtlasEnabled = b; applied.Add(p.Name); break;
                 case "atlasDrawAll" when TryBool(p.Value, out var b): _settings.AtlasDrawAll = b; applied.Add(p.Name); break;
                 case "atlasShowRoute" when TryBool(p.Value, out var b): _settings.AtlasShowRoute = b; applied.Add(p.Name); break;
                 case "atlasAutoRoute" when TryBool(p.Value, out var b): _settings.AtlasAutoRoute = b; applied.Add(p.Name); break;

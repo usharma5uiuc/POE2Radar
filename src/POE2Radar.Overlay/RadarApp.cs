@@ -1521,7 +1521,7 @@ public sealed partial class RadarApp : IDisposable
         // panel's visible bit before any whole-tree scan), so this is safe each world tick. Publishes
         // its own _atlasRender bundle.
         if (_settings.AtlasEnabled) UpdateAtlas(inGameState);
-        else if (!ReferenceEquals(_atlasRender, AtlasRender.Closed)) _atlasRender = AtlasRender.Closed;
+        else if (!ReferenceEquals(_atlasRender, AtlasRender.Closed)) { _atlasRender = AtlasRender.Closed; _builtAtlasOnce = false; _lastAtlasSig = 0; }   // rebuild on re-enable
 
         // Rune-crafting reward prices — cheap when the panel is closed (the fingerprint walk bails at the
         // visible-gate step). Publishes its own _runeRender bundle.
