@@ -311,6 +311,7 @@ public sealed class Poe2Atlas
     // league mechanics from the stats list @ row+0x50 (stat ids "map_atlas_node_has_<mechanic>"). Cached
     // (content is stable while the atlas is open) and resolved at a bounded rate to avoid a tick hitch.
     private readonly Dictionary<nint, (string code, string map, string[] content, AtlasMapData.MapMeta meta, string owner, string reward, string rewardId)> _tagCache = new();
+    private readonly Dictionary<nint, (int gx, int gy, nint rewardRow)> _tagKey = new(); // what each _tagCache entry was resolved against
     private static readonly string[] NoTags = Array.Empty<string>();
 
     // Atlas CONNECTION GRAPH (grid coord → neighbour grid coords), read from the canvas's edge vector
@@ -438,9 +439,17 @@ public sealed class Poe2Atlas
             }
             // Resolved (cached): map name (all nodes) + rolled content tags (nodes with a +0x310 row).
             // Budget-limited per call so the first read doesn't hitch the tick; fills in over a few calls.
-            if (!_tagCache.TryGetValue(el, out var resolved))
+            // Cache validity: the game frees + reallocates node elements as atlas regions stream in/out, so an
+            // address can come back as a DIFFERENT node (grid changed), and a player hideout's owner/reward is
+            // filled in by the server AFTER the node exists (reward row ptr goes 0 → row). Either way the cached
+            // entry is stale, so re-resolve. One extra 8-byte read per node; a hideout re-resolve skips the budget.
+            var rewardRow = Ptr(el + Poe2.AtlasNode.HideoutReward);
+            var key = (gridX, gridY, rewardRow);
+            var fresh = _tagCache.TryGetValue(el, out var resolved) && _tagKey.TryGetValue(el, out var k) && k == key
+                        && (rewardRow == 0 || resolved.owner.Length > 0);   // hideout whose owner string hadn't landed yet → retry
+            if (!fresh)
             {
-                if (resolveBudget > 0) { resolved = ResolveTags(el); _tagCache[el] = resolved; resolveBudget--; }
+                if (resolveBudget > 0 || rewardRow != 0) { resolved = ResolveTags(el); _tagCache[el] = resolved; _tagKey[el] = key; resolveBudget--; }
                 else { resolved = ("", "", NoTags, default, "", "", ""); allCached = false; } // budget spent — retried next call (not cached)
             }
             var kind = Classify(resolved.code);   // map-archetype class (Citadel/Boss/Tower/Unique/Merchant/Normal) — first-class track target
@@ -459,7 +468,7 @@ public sealed class Poe2Atlas
     /// defaults only when the full map/content set is available.</summary>
     public bool AllTagsResolved { get; private set; }
 
-    private void Invalidate() { _nodeCanvas = 0; _nodeVtable = 0; _hiddenTicks = 0; _tagCache.Clear(); _graph.Clear(); _graphCanvas = 0; _currentMarker = 0; }
+    private void Invalidate() { _nodeCanvas = 0; _nodeVtable = 0; _hiddenTicks = 0; _tagCache.Clear(); _tagKey.Clear(); _graph.Clear(); _graphCanvas = 0; _currentMarker = 0; }
 
     /// <summary>The player's CURRENT atlas node grid coord (the "player icon" tile), via the marker element
     /// (<see cref="Poe2Offsets.AtlasGraph.CurrentMarkerNodePtr"/>): <c>*(marker+0x300)</c> → current node →
@@ -852,7 +861,7 @@ public sealed class Poe2Atlas
         // Player hideouts: owner + reward are returned raw (the overlay's Hideout Rewards module decides which
         // rewards to mark); the node itself is tagged so it can be filtered/ringed like any content.
         var (owner, reward, rewardId) = ReadHideout(el);
-        if (owner.Length > 0 || reward.Length > 0) tags.Add("Player Hideout");
+        if (owner.Length > 0 || reward.Length > 0) { tags.Add("Player Hideout"); if (map.Length == 0) map = owner.Length > 0 ? $"{owner}'s Hideout" : "Player Hideout"; }
         else if (EndgameMapCode(el).EndsWith("_Claimable", StringComparison.Ordinal)) tags.Add("Claimable Hideout");
 
         return (code, map, tags.Count == 0 ? NoTags : tags.ToArray(), meta, owner, reward, rewardId);
