@@ -23,6 +23,7 @@ public sealed class Poe2Live
     private readonly Dictionary<nint, nint> _chestAddr = new();    // entity → Chest component (0 = none)
     private readonly Dictionary<nint, EntityCategory> _category = new();
     private readonly Dictionary<nint, string> _meta = new();
+    private readonly Dictionary<nint, int> _iconMiss = new();      // entity → passes its MinimapIcon read 0 (retry before caching)
     private readonly Dictionary<nint, nint> _iconAddr = new();     // entity → MinimapIcon component (0 = none); game POI
     private readonly Dictionary<nint, Rarity> _rarity = new();     // entity → rarity (static per spawn; cached)
     private readonly Dictionary<nint, string[]> _mods = new();     // entity → affix mod ids (static per spawn; cached; empty = no mods)
@@ -411,7 +412,7 @@ public sealed class Poe2Live
         if (AreaKey(areaInstance) != _entCacheKey)
         {
             _renderAddr.Clear(); _lifeAddr.Clear(); _posAddr.Clear(); _ompAddr.Clear(); _chestAddr.Clear();
-            _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear();
+            _category.Clear(); _meta.Clear(); _iconAddr.Clear(); _iconMiss.Clear(); _rarity.Clear(); _mods.Clear(); _itemIdent.Clear(); _idAt.Clear();
             _entCacheKey = AreaKey(areaInstance);
         }
 
@@ -484,7 +485,7 @@ public sealed class Poe2Live
     {
         _renderAddr.Remove(entity); _lifeAddr.Remove(entity); _posAddr.Remove(entity);
         _ompAddr.Remove(entity); _chestAddr.Remove(entity); _category.Remove(entity);
-        _meta.Remove(entity); _iconAddr.Remove(entity); _rarity.Remove(entity); _mods.Remove(entity); _itemIdent.Remove(entity);
+        _meta.Remove(entity); _iconAddr.Remove(entity); _iconMiss.Remove(entity); _rarity.Remove(entity); _mods.Remove(entity); _itemIdent.Remove(entity);
     }
 
     /// <summary>
@@ -501,7 +502,12 @@ public sealed class Poe2Live
         if (!_iconAddr.TryGetValue(entity, out var icon))
         {
             icon = ResolveComponent(entity, "MinimapIcon");
-            _iconAddr[entity] = icon; // cache even if 0, to avoid re-walking non-POI entities
+            // A just-streamed entity can be read before its component list is filled in; caching that 0 hid
+            // checkpoints/waypoints until they left and re-entered the bubble. Retry for ~60 passes (~2 s at
+            // 30 Hz) before caching "not a POI" (still avoids re-walking real non-POI entities forever).
+            var misses = _iconMiss.GetValueOrDefault(entity);
+            if (icon == 0 && misses < 60) { _iconMiss[entity] = misses + 1; return (false, false); }
+            _iconAddr[entity] = icon; _iconMiss.Remove(entity);
         }
         if (icon == 0) return (false, false);
         var complete = _reader.TryReadStruct<int>(icon + Poe2.MinimapIcon.CompletedState, out var s) && s != 0;
