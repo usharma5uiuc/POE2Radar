@@ -547,8 +547,11 @@ public sealed class RadarStyles
     // Other entity categories.
     public IconStyle Player        { get; set; } = new("Person",  "#4DF2FF", 1.00f, 3.4f);
     public IconStyle Npc           { get; set; } = new("Chat",    "#FFD933", 0.95f, 4.2f);
-    public IconStyle ChestRare     { get; set; } = new("Chest",   "#FFD926", 0.95f, 5.0f);
-    public IconStyle ChestUnique   { get; set; } = new("Crown",   "#FF7300", 0.95f, 5.5f);
+    // Chests: a dot per chest, coloured by rarity (user 2026-12-11: "mark all chests with their rarity in colour and a dot").
+    public IconStyle ChestNormal   { get; set; } = new("Circle",  "#D8D8D8", 0.90f, 3.0f);
+    public IconStyle ChestMagic    { get; set; } = new("Circle",  "#6E8BFF", 0.95f, 3.4f);
+    public IconStyle ChestRare     { get; set; } = new("Circle",  "#FFD926", 0.95f, 4.0f);
+    public IconStyle ChestUnique   { get; set; } = new("Circle",  "#FF7300", 0.95f, 4.6f);
     public IconStyle Transition    { get; set; } = new("Stairs",  "#66FF99", 0.95f, 5.0f);
     public IconStyle Poi           { get; set; } = new("MapPin",  "#8CBFFF", 0.80f, 3.6f);
 
