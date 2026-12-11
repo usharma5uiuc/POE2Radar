@@ -295,7 +295,7 @@ public static class Poe2
     /// +0x08 ptr InventoryStruct, +0x10 ptr (= +0x08 − 0x10, the fingerprint invariant).</summary>
     public static class ServerData
     {
-        public const int League = 0x2160;  // ✓ live 2026-09-05 (--league) — std::wstring current league name, EXACTLY poe.ninja/poe2scout's Value (e.g. "HC Runes of Aldur", "Standard", "Hardcore"). The HC/SC prefix lets us auto-detect the price league. 2026-09-05 league patch shifted -0x80 (was 0x21E0).
+        public const int League = 0x22E0;  // 1.0 static candidate, unvalidated: wstring copy in the 'Connecting to instance server' function aligned 0x2160->0x22E0 (FUN_1424fb2d0). Was 0x2160. // ✓ live 2026-09-05 (--league) — std::wstring current league name, EXACTLY poe.ninja/poe2scout's Value (e.g. "HC Runes of Aldur", "Standard", "Hardcore"). The HC/SC prefix lets us auto-detect the price league. 2026-09-05 league patch shifted -0x80 (was 0x21E0).
         public const int PlayerServerDataVec = 0x48;  // ✓ StdVector<IntPtr>; [0] → ServerDataStructure
         public const int PlayerInventoriesVec = 0x320; // ✓ (on ServerDataStructure) StdVector<InventoryArrayStruct>
         public const int InvArrayStride = 0x18;        // ✓ sizeof(InventoryArrayStruct)
@@ -612,12 +612,12 @@ public static class Poe2
 
     public static class AtlasNode
     {
-        public const int MapNodeId   = 0x300; // ✓ u32 — distinct per node
+        public const int MapNodeId   = 0x328; // 1.0 static candidate, unvalidated (node class fields +0x28 in 1.0 build 53D9000-6B1BADC3; LOW: the ctor writes a .dat file ptr at 0x328, alt 0x320; was 0x300). // ✓ u32 — distinct per node
         public const int Content     = 0x310; // ⚠ 2026-09-05: this slot is now GridPos, NOT a content-row ptr. Rolled content lives on the +0x300 row at +0x38. Do not read as content.
         public const int State       = 0x32C; // (community) u8 state (seen =1 on loaded nodes)
         public const int Biome       = 0x32E; // ⚠ 2026-09-05: NO LONGER a 0..12 biome index (byte scatter 0..255). Independently confirmed by --atlas-nodescan finding no biome-shaped field anywhere on the node or its data struct. Unresolved — do not rely on it.
-        public const int Flags       = 0x32F; // (community) u8: bit0 unlocked, bit1 visited
-        public const int GridPos     = 0x320;  // ✓ live 2026-12-07 (Nov 17 build, back at 0x320) X[-32..47] Y[-32..63], 651/651 distinct (--atlas-graph). Was 0x310 on 2026-09-05 (StdTuple2D<int> X[-48..31] Y[16..127]) — the node-graph key. 2026-09-05: was 0x320. // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
+        public const int Flags       = 0x357; // 1.0 static candidate, unvalidated (+0x28, aligned in FUN_140cbd260/FUN_140cf6df0; was 0x32F). // (community) u8: bit0 unlocked, bit1 visited
+        public const int GridPos     = 0x348;  // 1.0 static candidate, unvalidated (+0x28: ctor FUN_140cbbd50 copies the grid qword here, aligned 0x320->0x348 in FUN_140cbd260; was 0x320). // ✓ live 2026-12-07 (Nov 17 build, back at 0x320) X[-32..47] Y[-32..63], 651/651 distinct (--atlas-graph). Was 0x310 on 2026-09-05 (StdTuple2D<int> X[-48..31] Y[16..127]) — the node-graph key. 2026-09-05: was 0x320. // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
         public const int Completion  = 0x339; // (community) u8 per-node completion id
         public const int ContentVec  = 0x350; // (community) StdVector begin (content list); End @ +0x358
 
@@ -638,8 +638,8 @@ public static class Poe2
         /// --atlas-hideouts re-finds both by string sniff). Owner = std::wstring account name "Name#1234" (empty on
         /// other nodes); Reward = EndgamePlayerHideoutRewards.dat row ptr (null on other nodes; +0x3D8 = the .dat
         /// file object). Claimable hideout maps have no owner/reward; their EndgameMaps code ends "_Claimable".</summary>
-        public const int HideoutOwner  = 0x3B0;
-        public const int HideoutReward = 0x3D0;
+        public const int HideoutOwner  = 0x3D8; // 1.0 static candidate, unvalidated: ctor FUN_140cbbd50 builds the std::wstring here (was 0x3B0)
+        public const int HideoutReward = 0x3F8; // 1.0 static candidate, unvalidated: ctor FUN_140cbbd50 stores the EndgamePlayerHideoutRewards row here, .dat file at +0x400 (was 0x3D0/0x3D8)
         public const int DataMapId   = 0x290;  // ✓ live 2026-09-05 — ptr chain → UTF-16 "MapXxx" (the ROLLED map). 2026-09-05: was 0x2A0.  // ptr chain → UTF-16 "MapXxx"
     }
 
