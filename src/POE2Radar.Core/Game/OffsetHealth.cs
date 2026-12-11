@@ -99,7 +99,7 @@ public static class OffsetHealth
             info is { } i ? $"+0x{Poe2.AreaInstance.AreaInfoPtr:X} code '{i.Code}' name '{i.Name}'"
                           : $"+0x{Poe2.AreaInstance.AreaInfoPtr:X} does not lead to an ASCII area code"));
 
-        r.TryReadStruct<int>(ai + Poe2.AreaInstance.CurrentAreaLevel, out var level);
+        r.TryReadStruct<byte>(ai + Poe2.AreaInstance.CurrentAreaLevel, out var level);
         res.Add(new("AreaLevel", "OR-030", level is >= 1 and <= 100, $"+0x{Poe2.AreaInstance.CurrentAreaLevel:X} = {level}"));
 
         r.TryReadStruct<uint>(ai + Poe2.AreaInstance.CurrentAreaHash, out var h1);
