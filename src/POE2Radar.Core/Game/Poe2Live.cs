@@ -416,16 +416,21 @@ public sealed class Poe2Live
             _entCacheKey = AreaKey(areaInstance);
         }
 
-        var dots = new List<EntityDot>(256);
-        var head = Ptr(areaInstance + Poe2.AreaInstance.AwakeEntities);
-        _reader.TryReadStruct<int>(areaInstance + Poe2.AreaInstance.AwakeEntities + 8, out var size);
-        if (head == 0 || size <= 0 || size > 100000) return dots;
-
-        var root = Ptr(head + Poe2.StdMapNode.Parent);
-        _entQueue.Clear(); _entQueue.Enqueue(root);
+        var dots = new List<EntityDot>(512);
         _entVisited.Clear();
         _modReadBudget = ModReadBudgetPerPass;
         _itemReadBudget = ItemReadBudgetPerPass;
+        // Walk BOTH entity maps: Awake (the network bubble around the player) and Sleeping (entities the
+        // client knows about further out: checkpoints, chests, shrines across the area). User 2026-12-11:
+        // "scan the entire area". An entity sits in one map at a time; _entVisited de-dupes nodes anyway.
+        foreach (var mapOff in new[] { Poe2.AreaInstance.AwakeEntities, Poe2.AreaInstance.SleepingEntities })
+        {
+        var head = Ptr(areaInstance + mapOff);
+        _reader.TryReadStruct<int>(areaInstance + mapOff + 8, out var size);
+        if (head == 0 || size <= 0 || size > 100000) continue;
+
+        var root = Ptr(head + Poe2.StdMapNode.Parent);
+        _entQueue.Clear(); _entQueue.Enqueue(root);
         while (_entQueue.Count > 0 && _entVisited.Count < 200000)
         {
             var node = _entQueue.Dequeue();
@@ -475,6 +480,7 @@ public sealed class Poe2Live
             var (poi, iconComplete) = ReadIcon(entity);
             dots.Add(new EntityDot(id, entity, g, wv, cat, meta, hpCur, hpMax,
                 poi, ReadReaction(entity), rarity, opened, iconComplete, mods, itemArt, itemIdentified, itemName));
+        }
         }
         return dots;
     }

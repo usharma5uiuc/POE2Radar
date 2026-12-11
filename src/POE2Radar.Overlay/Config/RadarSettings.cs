@@ -579,6 +579,9 @@ public sealed class RadarStyles
         // merely carry "Strongbox" in their name (e.g. Chests/KedgeBayChests/KedgeBayChestStrongbox).
         // "StrongBoxes" hits the real boxes (BasicStrongboxLow lives under it) but not those.
         new() { Name = "Strongbox",  Match = new() { "StrongBoxes" }, Categories = new() { "Chest" }, Shape = "Chest", Color = "#FFB300", Opacity = 1f, Size = 6f },
+        // League-mechanic chests (user 2026-12-11: highlight with bigger priority). League content lives under
+        // "League…" metadata dirs (e.g. Metadata/NPC/League/Conquerors/… for the 1.0 league); gated to Chest.
+        new() { Name = "League Chest", Match = new() { "League", "Conquerors" }, Categories = new() { "Chest" }, Shape = "Chest", Color = "#FF3DF5", Opacity = 1f, Size = 7.5f },
         new() { Name = "Essence",    Match = new() { "Essence" }, Categories = new() { "Object", "Other" }, Shape = "Flask",    Color = "#33E0FF", Opacity = 1f, Size = 7f },
         // Match the real shrine namespace ONLY (Metadata/Shrines/Shrine_Trigger). A bare "Shrine" substring
         // false-positives on terrain cosmetics/spawners (GoblinShrineCosmetic, GoblinShrineSpawnerLeap) and
