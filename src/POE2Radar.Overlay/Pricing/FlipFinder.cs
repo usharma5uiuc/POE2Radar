@@ -140,7 +140,8 @@ public sealed class FlipFinder
                 league, status = $"ranked {flips.Count} leads from {withDetails} items", thin = false, note,
                 primary, computedAt = _computedAt, scanned, withDetails, skipped,
                 backoff = _backoffUntil > DateTime.UtcNow ? "poe.ninja rate limit hit; some items wait for the next refresh" : null,
-                flips = flips.OrderByDescending(f => f.ProfitPerHourDiv * Math.Pow(0.5, f.Flags.Length))   // rank: each confidence flag halves the weight.Take(50).Select(f => f.ToJson()).ToArray(),
+                // rank: each confidence flag halves the weight (displayed profit stays raw)
+                flips = flips.OrderByDescending(f => f.ProfitPerHourDiv * Math.Pow(0.5, f.Flags.Length)).Take(50).Select(f => f.ToJson()).ToArray(),
             };
         }
         catch (Exception ex) { _result = Thin(_lastLeague, $"failed: {ex.Message}"); _computedAt = DateTime.UtcNow - Refresh + TimeSpan.FromMinutes(2); }
