@@ -195,7 +195,7 @@ public sealed class Poe2Live
     /// <summary>Monster/area level (validated live: 27, 32).</summary>
     public int AreaLevel(nint areaInstance)
     {
-        _reader.TryReadStruct<int>(areaInstance + Poe2.AreaInstance.CurrentAreaLevel, out var l);
+        _reader.TryReadStruct<byte>(areaInstance + Poe2.AreaInstance.CurrentAreaLevel, out var l);   // 1.0: byte (next byte is a flag)
         return l;
     }
 

@@ -47,6 +47,33 @@ var reader = new MemoryReader(process);
 if (HasFlag(args, "--aob"))
     return RunAobScan(process, reader);
 
+if (HasFlag(args, "--ui-hunt"))
+{
+    // 1.0: InGameState UiRoot/Camera drifted. List every InGameState slot (0x2C0..0x500) that is a self-ref
+    // UiElement (with child + grandchild counts: the root has by far the most) or a Camera (float 1.0 zoom).
+    var (_, igsH, _, _) = ResolveChain(process, reader);
+    if (igsH == 0) { Console.Error.WriteLine("no chain."); return 1; }
+    long Kids(nint el) { var f = SafePtr(reader, el + 0x10); reader.TryReadStruct<nint>(el + 0x18, out var l); return f == 0 || (long)l < (long)f ? -1 : ((long)l - (long)f) / 8; }
+    for (var off = 0x2C0; off <= 0x500; off += 8)
+    {
+        var p = SafePtr(reader, igsH + off); if (p == 0) continue;
+        var tags = new List<string>();
+        if (SafePtr(reader, p + 0x08) == p)
+        {
+            var k = Kids(p); long gk = 0;
+            var f = SafePtr(reader, p + 0x10);
+            for (long i = 0; i < k && i < 256; i++) { var c = SafePtr(reader, f + (nint)(i * 8)); if (c != 0) gk += Math.Max(0, Kids(c)); }
+            var par = SafePtr(reader, p + Poe2.UiElement.Parent);
+            tags.Add($"UiElement kids={k} grandkids={gk} parent=0x{par:X}");
+        }
+        for (var z = 0x400; z <= 0x700; z += 4)
+            if (reader.TryReadStruct<float>(p + z, out var fz) && fz == 1.0f && reader.TryReadStruct<float>(p + z - 4, out var fm) && reader.TryReadStruct<float>(p + z + 4, out var fp))
+                if (z == 0x528 || tags.Count == 0 && z % 8 == 0 && tags.Count < 3) { tags.Add($"float1.0@+0x{z:X}"); }
+        if (tags.Count > 0) Console.WriteLine($"  IGS+0x{off:X3} -> 0x{p:X}: {string.Join("; ", tags.Take(4))}");
+    }
+    return 0;
+}
+
 if (HasFlag(args, "--verify-fields"))
     return POE2Radar.Research.RecoveryVerify.Run(process, reader);
 
