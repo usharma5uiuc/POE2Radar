@@ -13,9 +13,6 @@
     "Metadata/Terrain/Woods/Slash/HagWitchArena_07.tdtx:5-y:0": "Beira of the Rotten (10% Cold Res)",
     "Metadata/Terrain/Woods/AreaTransitions/Clearfell_OldForest_Transition_01.tdtx:1-y:0": "The Grelwood"
   },
-  "G1_3": {
-    "Metadata/Terrain/Woods/Mudburrow/Path/path_St_Spawner_v02_01.tdtx:1-y:0": "To Devourer "
-  },
   "G1_4": {
     "Metadata/Terrain/Woods/GrimTangle/areatransitions/GrimtangleTransitionDown_02.tdtx:0-y:0": "The Corpse Tree (waypoint)",
     "Metadata/Terrain/Woods/OldForestWoods/Feature/PlantBoss_01.tdtx:0-y:5": "The Moving Bramble (Skill Gem Level 2)",
