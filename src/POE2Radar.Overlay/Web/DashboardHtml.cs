@@ -515,6 +515,8 @@ internal static class DashboardHtml
               </div>
               <div class="hint-row" style="opacity:.6;margin:0 0 4px">Per item: auto follows the tier rules (currency stays off), on/off always wins. Hover a name for the hideout owners.</div>
               <div id="hideoutList"></div>
+              <div class="controls" style="gap:10px;margin:6px 0 0"><span id="hoMemInfo" class="hint-row" style="opacity:.6"></span>
+                <button class="addbtn" id="hoForget" style="width:auto;padding:4px 12px">Forget remembered hideouts</button></div>
             </div>
 
             <!-- active rules (removable chips) -->
@@ -756,6 +758,14 @@ internal static class DashboardHtml
               <input class="numin" type="number" step="1" min="1" max="64" data-ce="maxRows"></div>
             <div class="row"><div class="rl hint-row">When the in-game Currency Exchange is open, a top-right panel lists the best offered/wanted ratios + depth (the best row of each side is highlighted).</div></div>
           </div>
+
+          <!-- Exchange flip finder: read-only leads from poe.ninja pair rates. -->
+          <div class="card" style="grid-column:1/-1">
+            <h3>Exchange Flip Finder <span class="tag">&middot; poe.ninja leads</span> <button class="addbtn" id="flipRefresh" style="width:auto;padding:4px 12px;margin-left:8px">Refresh</button></h3>
+            <div class="row"><div class="rl hint-row"><b>Leads, not guaranteed profit.</b> poe.ninja publishes average rates per currency pair, not the live order book, so every step must be checked in the in-game exchange before you trade. Profit/hour is a rough estimate. This panel never trades or sends input.</div></div>
+            <div id="flipStatus" class="hint-row" style="margin:6px 0"></div>
+            <div id="flipList"></div>
+          </div>
         </div>
         <div style="margin-top:18px; height:14px"><span class="saved" id="savedMsg2">&#10003; saved to config</span></div>
       </section>
@@ -778,7 +788,7 @@ $$('.tab').forEach(t=>t.onclick=()=>{
   $$('.view').forEach(v=>v.hidden = v.dataset.view!==activeTab);
   if(activeTab==='settings') loadSettings();
   if(activeTab==='control') loadControl();
-  if(activeTab==='value'){ loadSettings(); pollPrices(); }
+  if(activeTab==='value'){ loadSettings(); pollPrices(); loadFlips(); }
   if(activeTab==='filters') loadFilters();
   if(activeTab==='landmarks') loadLandmarks();
   if(activeTab==='atlas'){ if(!atlasData) loadAtlas(); else renderAtlas(); }
@@ -826,6 +836,7 @@ const CC_FEATURES=[
   ['currencyExchange.enabled','Pricing','Currency exchange depth','order-book panel at the exchange',true],
   ['atlasEnabled','Atlas','Atlas overlay','master switch: marks, routes, arrows and hideout scan on the atlas (off for 1.0 launch)',true],
   ['hideoutRewards.enabled','Atlas','Hideout rewards','mark player hideouts with valuable rewards',true],
+  ['hideoutMemory','Atlas','Remember hideouts','keep player hideouts marked after you pan away and their atlas region unloads (per league + character)',true],
   ['atlasHideAccessible','Atlas','Hide accessible','',true],
   ['atlasDrawAll','Atlas','Draw all nodes','mark every atlas node, not only matching ones',true],
   ['atlasShowRoute','Atlas','Atlas route','chevrons along the route to the selected node',true],
@@ -977,6 +988,23 @@ async function pollPrices(){
     }
   }catch(e){}
 }
+/* ── exchange flip finder (GET /api/flips; the server refreshes in the background, ~12 min) ── */
+async function loadFlips(){
+  const st=$('#flipStatus'), box=$('#flipList'); if(!st||!box) return;
+  let d; try{ d=await getJSON('/api/flips'); }catch(e){ st.textContent='flip finder unavailable'; return; }
+  st.textContent=(d.league?d.league+': ':'')+(d.status||'')+(d.backoff?' ('+d.backoff+')':'');
+  st.style.color=d.thin?'var(--ink-dim)':'';
+  if(d.thin||!(d.flips||[]).length){ box.innerHTML='<div class="hint-row" style="opacity:.7">'+(d.thin?'Thin data: no ranking shown yet. ':'No loop clears the margin and volume filters right now. ')+'</div>'; if(d.status==='not computed yet') setTimeout(loadFlips,4000); return; }
+  const cc={high:'var(--good, #3ddc97)',medium:'#f2c14e',low:'#e0533a'};
+  box.innerHTML='<div class="hint-row" style="opacity:.7;margin:0 0 6px">'+esc(d.note||'')+'</div>'
+    +'<div style="display:grid;grid-template-columns:1.6fr .7fr .7fr .8fr .9fr .8fr;gap:6px;font-size:12px;font-weight:600;border-bottom:1px solid var(--line);padding:3px 0"><span>Item</span><span>Route</span><span>Margin</span><span>Volume/day</span><span>Est. profit/h</span><span>Confidence</span></div>'
+    +d.flips.slice(0,25).map(f=>'<details style="border-bottom:1px solid var(--line);padding:3px 0"><summary style="display:grid;grid-template-columns:1.6fr .7fr .7fr .8fr .9fr .8fr;gap:6px;font-size:12px;cursor:pointer">'
+      +'<span>'+esc(f.name)+' <small style="opacity:.6">'+esc(f.type)+'</small></span><span>'+esc(f.buy)+' &rarr; '+esc(f.sell)+'</span>'
+      +'<span>'+f.marginPct+'%</span><span>'+f.volDiv+' div</span><span>~'+f.profitPerHourDiv+' div</span>'
+      +'<span style="color:'+cc[f.confidence]+'">'+f.confidence+(f.flags.length?' <small style="opacity:.8">('+esc(f.flags.join(', '))+')</small>':'')+'</span></summary>'
+      +'<ol style="margin:4px 0 4px 18px;font-size:12px">'+f.steps.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol></details>').join('');
+}
+document.querySelector('#flipRefresh')?.addEventListener('click',loadFlips);
 /* ── monolith (expedition) rewards (nested object: POST the whole {monoliths}) ── */
 let mono = null;
 function renderMono(){
@@ -1515,12 +1543,17 @@ async function wireHideout(){
   renderHideouts();
 }
 function renderHideouts(){
+  const mi=$('#hoMemInfo'), hm=atlasData?.hideoutMemory;
+  if(mi) mi.textContent=hm?(hm.enabled?'Memory: '+hm.count+' hideouts, '+hm.anchors+' anchors'+(hm.fit?'':' (no position fit in this view)'):'Memory off (Control Center)'):'';
+  const fb=$('#hoForget'); if(fb&&!fb.onclick) fb.onclick=async()=>{ if(!confirm('Forget every remembered hideout for this league and character?')) return;
+    await fetch('/api/hideout-memory',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"forget":true}'}); loadAtlas(); };
   const box=$('#hideoutList'); if(!box||!hrSet) return;
   const items=hrSet.items||(hrSet.items={});
   const m=new Map();   // one row per reward base name on the atlas, plus every per-item switch
   (atlasData?.hideouts||[]).filter(h=>h.reward).forEach(h=>{
-    const r=m.get(h.name)||{name:h.name,tier:h.tier,div:h.div,show:h.show,n:0,who:[]};
-    r.n++; r.who.push(h.owner+': '+h.reward+(h.completed?' (done)':'')); m.set(h.name,r);
+    const r=m.get(h.name)||{name:h.name,tier:h.tier,div:h.div,show:h.show,n:0,mem:0,who:[]};
+    r.n++; if(h.remembered) r.mem++;
+    r.who.push(h.owner+': '+h.reward+(h.completed?' (done)':'')+(h.remembered?' (remembered, last seen '+new Date(h.lastSeen).toLocaleString()+')':'')); m.set(h.name,r);
   });
   Object.keys(items).forEach(k=>{ if(!m.has(k)) m.set(k,{name:k,tier:'',div:0,show:items[k],n:0,who:[]}); });
   const rows=[...m.values()].sort((a,b)=>(b.show-a.show)||(b.div-a.div)||a.name.localeCompare(b.name));
@@ -1528,10 +1561,10 @@ function renderHideouts(){
   const opt=(v,cur)=>'<option value="'+v+'"'+(v===cur?' selected':'')+'>'+v+'</option>';
   box.innerHTML=rows.map(r=>{
     const cur=(r.name in items)?(items[r.name]?'on':'off'):'auto';
-    return '<div style="display:grid;grid-template-columns:64px 1fr 70px 70px 36px;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid var(--line)">'
+    return '<div style="display:grid;grid-template-columns:64px 1fr 70px 70px 56px;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid var(--line)">'
       +'<select data-hri="'+esc(r.name)+'">'+opt('auto',cur)+opt('on',cur)+opt('off',cur)+'</select>'
       +'<span title="'+esc(r.who.join('\n'))+'" style="'+(r.show?'color:#f2c14e;font-weight:600':'opacity:.7')+'">'+esc(r.name)+'</span>'
-      +'<span>'+esc(r.tier)+'</span><span>'+(r.div?r.div+' div':'')+'</span><span>'+(r.n?r.n+'&times;':'')+'</span></div>';
+      +'<span>'+esc(r.tier)+'</span><span>'+(r.div?r.div+' div':'')+'</span><span title="'+(r.mem?r.mem+' remembered (region not loaded)':'')+'">'+(r.n?r.n+'&times;':'')+(r.mem?' <small style="opacity:.6">'+r.mem+'m</small>':'')+'</span></div>';
   }).join('');
   box.querySelectorAll('[data-hri]').forEach(sel=>sel.onchange=()=>{
     const k=sel.dataset.hri; if(sel.value==='auto') delete items[k]; else items[k]=(sel.value==='on');

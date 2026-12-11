@@ -106,6 +106,9 @@ public sealed class RadarSettings
     // Master switch for the whole atlas overlay (marks, routes, arrows, hideout scan). Off for the 1.0
     // launch: the atlas offsets are unverified on 1.0. Set "atlasEnabled": true in config/radar_settings.json to restore.
     public bool AtlasEnabled { get; set; } = false;
+
+    /// <summary>Remember player hideouts after their atlas region unloads (config/hideout_memory.json).</summary>
+    public bool HideoutMemory { get; set; } = true;
     public List<string> AtlasHighlightTags { get; set; } = new();
     // Tags with the off-screen ARROW enabled: when a matching map is outside render distance, an edge
     // arrow points toward it (for hunting high-value maps you can't zoom out to). Independent of tracking.

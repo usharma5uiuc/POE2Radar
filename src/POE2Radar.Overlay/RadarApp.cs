@@ -51,6 +51,8 @@ public sealed partial class RadarApp : IDisposable
     private readonly LandmarkStore _landmarkStore;
     private readonly ModCatalog _modCatalog;
     private readonly Pricing.PriceBook _priceBook;
+    private readonly HideoutMemory _hideoutMem = new(Path.Combine(ConfigDir, "hideout_memory.json"));   // player hideouts that outlive their atlas region
+    private Pricing.FlipFinder? _flips;
     private int _landmarkGen;
     private int _displayRulesGen;
     private int _landmarkStoreGen;
@@ -1499,7 +1501,9 @@ public sealed partial class RadarApp : IDisposable
         // Auto-detect the league from game memory (HC vs SC) so prices match the character's actual
         // league when no manual override is set. Cached per area in Poe2Live; SetDetectedLeague no-ops
         // unless it changed (and triggers a re-fetch only while auto-detecting).
-        _priceBook.SetDetectedLeague(_live.LeagueName(areaInstance));
+        var leagueName = _live.LeagueName(areaInstance);
+        _priceBook.SetDetectedLeague(leagueName);
+        _hideoutMem.SetKey(leagueName ?? "", _charName ?? "");   // per league + character; no-op unless changed
         // Landmarks are cached per area in Poe2Live, but a large area's tiles are not all readable on entry,
         // so re-read them every LandmarkRescanMs (one bulk tile read) to pick up late-loading landmarks.
         var nowMs = Environment.TickCount64;
@@ -2486,6 +2490,7 @@ public sealed partial class RadarApp : IDisposable
         // Live node graph (atlas nodes are UiElements) — summary + the locally-visible highlight set.
         var nodes = _inGameStateForApi != 0 ? _atlas.ReadNodes(_inGameStateForApi) : new List<Poe2Atlas.AtlasNodeLive>();
         var vis = nodes.Where(n => n.Visible).ToList();
+        var loadedGrids = nodes.Select(n => n.Grid).ToHashSet();
         return new
         {
             located = d.Located,
@@ -2564,11 +2569,17 @@ public sealed partial class RadarApp : IDisposable
             // Player hideouts on the atlas (owner + reward), best rewards first by name. Also surfaced as
             // "Reward: X" / "Player Hideout" tags, so they can be ringed/routed/arrowed like any content.
             // with the Hideout Rewards module's verdict (tier by price, shown or not).
+            // remembered = from the hideout memory (its region is not loaded now), lastSeen = when it was last read live.
             hideouts = nodes.Where(n => n.HideoutReward.Length > 0 || n.HideoutOwner.Length > 0)
-                .Select(n => (n, v: HideoutRewardVerdict(n.HideoutReward, n.HideoutRewardId)))
-                .OrderByDescending(x => x.v.Div).Select(x => new { reward = x.n.HideoutReward, name = HideoutBaseName(x.n.HideoutReward),
-                    id = x.n.HideoutRewardId, owner = x.n.HideoutOwner, tier = x.v.Tier, div = Math.Round(x.v.Div, 1), show = x.v.Show,
-                    map = x.n.MapName, completed = x.n.Completed, grid = $"{x.n.GridX},{x.n.GridY}", el = ((long)x.n.Element).ToString() }),
+                .Select(n => new { n.HideoutReward, n.HideoutRewardId, n.HideoutOwner, n.MapName, n.Completed, n.GridX, n.GridY, el = ((long)n.Element).ToString(), remembered = false, lastSeen = DateTime.UtcNow })
+                .Concat(_hideoutMem.All().Where(e => _settings.HideoutMemory && !loadedGrids.Contains((e.GridX, e.GridY)))
+                    .Select(e => new { HideoutReward = e.Reward, HideoutRewardId = e.RewardId, HideoutOwner = e.Owner, MapName = e.Map, Completed = false, e.GridX, e.GridY, el = "0", remembered = true, lastSeen = e.LastSeenUtc }))
+                .Select(h => (h, v: HideoutRewardVerdict(h.HideoutReward, h.HideoutRewardId)))
+                .OrderByDescending(x => x.v.Div).Select(x => new { reward = x.h.HideoutReward, name = HideoutBaseName(x.h.HideoutReward),
+                    id = x.h.HideoutRewardId, owner = x.h.HideoutOwner, tier = x.v.Tier, div = Math.Round(x.v.Div, 1), show = x.v.Show,
+                    map = x.h.MapName, completed = x.h.Completed, grid = $"{x.h.GridX},{x.h.GridY}", x.h.el, x.h.remembered, x.h.lastSeen }),
+            hideoutMemory = new { enabled = _settings.HideoutMemory, key = _hideoutMem.Key, count = _hideoutMem.Count, anchors = _hideoutMem.AnchorCount,
+                fit = _hideoutMem.LastFit is { } hf ? new { s = hf.S, tx = hf.Tx, ty = hf.Ty } : null },
         };
     }
 
@@ -2720,6 +2731,7 @@ public sealed partial class RadarApp : IDisposable
         // frozen → no jitter. Rebuild only when the view pans/zooms or an input changes. (Stay live until tag
         // resolution finishes so all default highlights get seeded first.)
         float pscale = (_window.Height > 0 ? _window.Height / 1600f : 0.675f) * (_atlasZoom > 0.01f ? _atlasZoom : 0.85f);
+        if (_settings.HideoutMemory) _hideoutMem.Update(nodes, pscale, _window.Width, _window.Height, DateTime.UtcNow);
         double cxSum = 0, cySum = 0; int onCount = 0; float vw = _window.Width, vh = _window.Height; const float vm = 80f;
         foreach (var n in nodes)
         {
@@ -2745,6 +2757,7 @@ public sealed partial class RadarApp : IDisposable
             ^ (_settings.AtlasShowContentIcons ? 8L : 0L) ^ ((long)(_settings.AtlasGroups?.Count ?? 0) << 4);
         // Hideout module: the dashboard swaps the whole settings object on edit, and tiers change once prices load.
         sig = sig * 1000003L ^ System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_settings.HideoutRewards) ^ (_priceBook.IsLoaded ? 16L : 0L);
+        sig = sig * 1000003L ^ _hideoutMem.Version ^ (_settings.HideoutMemory ? 32L : 0L);   // remembered hideouts added/dropped
         if (_builtAtlasOnce && _atlas.AllTagsResolved && sig == _lastAtlasSig)
             return;   // view + inputs unchanged → marks/route stay frozen (off-screen arrows don't jitter)
         _lastAtlasSig = sig; _builtAtlasOnce = true;
@@ -2845,6 +2858,17 @@ public sealed partial class RadarApp : IDisposable
             if (isNav && !n.Completed) { trackedGrids.Add(n.Grid); gridColor[n.Grid] = color; if (hideout.Show) priorityGrids.Add(n.Grid); }
             marks.Add(new AtlasMark(n.X, n.Y, isTracked, n.HasContent, n.Visited, n.Unlocked, n.Biome, n.IconType, label, color, isArrow, isNav, n.Element, contentIcons, n.Visible, hideout.Show));
         }
+        // Remembered hideouts whose region unloaded: same verdict/label/colour/arrow as a live one, placed by the
+        // memory's fitted transform. No route (the connection graph only covers loaded nodes) and no element
+        // (the render thread keeps the baked position; the mark is rebuilt on pan via the view signature).
+        if (_settings.HideoutMemory && _settings.HideoutRewards.Enabled)
+            foreach (var (e, rx, ry) in _hideoutMem.Unloaded(gridToPoint.Keys.ToHashSet()))
+            {
+                var v = HideoutRewardVerdict(e.Reward, e.RewardId);
+                if (!v.Show) continue;
+                var lbl = v.Tier is "T0" or "T1" ? $"{e.Reward} ({v.Tier})" : e.Reward;
+                marks.Add(new AtlasMark(rx, ry, true, false, false, false, 0, 0, lbl, "#f2c14e", _settings.HideoutRewards.Arrow, false, 0, null, false, true));
+            }
 
         // ── Auto-routing (improvement 1): "you are here" + a route to each tracked tile ──────────────
         // Sources = the player's CURRENT atlas node when known, else the accessible-now frontier (every

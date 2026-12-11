@@ -58,14 +58,14 @@ public sealed class PriceBook
     // "Verisium" is the Expedition-2 / rune-crafting currency family (Runes of Aldur): the Alloys
     // (Mystic/Prismatic/Swift/Runic/… Alloy), Verisium, Starlit Ores, and Crests — the runeforge reward
     // pool. Without it those rewards have no price and draw no overlay label.
-    private static readonly string[] ExchangeTypes =
+    internal static readonly string[] ExchangeTypes =
         { "Currency", "Runes", "Fragments", "Essences", "Expedition", "Verisium", "Breach", "Ritual",
           "Delirium", "UncutGems", "Abyss", "SoulCores", "LineageSupportGems", "Idols" };
 
     private const string NinjaExchange = "https://poe.ninja/poe2/api/economy/exchange/current/overview";
     private const string NinjaStashItem = "https://poe.ninja/poe2/api/economy/stash/current/item/overview";
 
-    private static readonly HttpClient Http = CreateHttp();
+    internal static readonly HttpClient Http = CreateHttp();
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -279,7 +279,7 @@ public sealed class PriceBook
     /// economy leagues for canonical casing; SSF has no economy, so "SSF X" prices against "X"; used as-is if
     /// the list is unreachable, since the in-game string already matches poe.ninja verbatim; (3) poe.ninja's
     /// newest softcore economy league (a character in a private or unknown league lands here too).</summary>
-    private async Task<string> ResolveLeagueAsync()
+    internal async Task<string> ResolveLeagueAsync()
     {
         if (_leagueOverride != null) return _leagueOverride;
         var detected = _detectedLeague;

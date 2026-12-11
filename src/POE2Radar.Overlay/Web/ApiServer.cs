@@ -473,7 +473,7 @@ public sealed class ApiServer : IDisposable
                     Write(ctx, 403, JsonSerializer.Serialize(new { error = "forbidden host" }, Json));
                     break;
                 }
-                var result = ControlHandler?.Invoke(path, method, method == "POST" ? ReadBody(ctx) : "");
+                var result = ControlHandler?.Invoke(path, method, method == "POST" ? ReadBody(ctx) : (ctx.Request.Url?.Query ?? "")); // GET: the query string
                 if (result is null) Write(ctx, 404, JsonSerializer.Serialize(new { error = "not found", path }, Json));
                 else Write(ctx, 200, JsonSerializer.Serialize(result, Json));
                 break;
@@ -540,6 +540,7 @@ public sealed class ApiServer : IDisposable
         // Control Center feature switches.
         drawAllLandmarkPaths = _settings.DrawAllLandmarkPaths,
         atlasEnabled = _settings.AtlasEnabled,
+        hideoutMemory = _settings.HideoutMemory,
         atlasDrawAll = _settings.AtlasDrawAll,
         atlasShowRoute = _settings.AtlasShowRoute,
         atlasAutoRoute = _settings.AtlasAutoRoute,
@@ -587,6 +588,7 @@ public sealed class ApiServer : IDisposable
                 case "showPlayerBlip" when TryBool(p.Value, out var b): _settings.ShowPlayerBlip = b; applied.Add(p.Name); break;
                 case "drawAllLandmarkPaths" when TryBool(p.Value, out var b): _settings.DrawAllLandmarkPaths = b; applied.Add(p.Name); break;
                 case "atlasEnabled" when TryBool(p.Value, out var b): _settings.AtlasEnabled = b; applied.Add(p.Name); break;
+                case "hideoutMemory" when TryBool(p.Value, out var b): _settings.HideoutMemory = b; applied.Add(p.Name); break;
                 case "atlasDrawAll" when TryBool(p.Value, out var b): _settings.AtlasDrawAll = b; applied.Add(p.Name); break;
                 case "atlasShowRoute" when TryBool(p.Value, out var b): _settings.AtlasShowRoute = b; applied.Add(p.Name); break;
                 case "atlasAutoRoute" when TryBool(p.Value, out var b): _settings.AtlasAutoRoute = b; applied.Add(p.Name); break;

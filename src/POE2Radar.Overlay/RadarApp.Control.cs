@@ -118,6 +118,14 @@ public sealed partial class RadarApp
                     return kind is "recover" or "mapcheck" ? StartJob(kind) : new { error = "kind must be recover or mapcheck" };
                 }
                 return JobJson();
+            case "/api/hideout-memory":
+                // POST {"forget":true} drops every remembered hideout (and the position anchors) for this league + character.
+                if (method == "POST" && body.Contains("\"forget\"") && body.Contains("true")) _hideoutMem.Clear();
+                return new { enabled = _settings.HideoutMemory, key = _hideoutMem.Key, count = _hideoutMem.Count, anchors = _hideoutMem.AnchorCount };
+            case "/api/flips":
+                // Exchange flip leads from poe.ninja averages (read-only; kicks a throttled background refresh).
+                _flips ??= new Pricing.FlipFinder(_priceBook);
+                return _flips.Json(System.Web.HttpUtility.ParseQueryString(body).Get("league"));
             default:
                 return null;
         }
