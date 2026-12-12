@@ -93,6 +93,9 @@ public sealed class Poe2Atlas
             var note = region.Count == 0 ? "Current-region map set not located (catalog still valid)." : "";
             return new AtlasData(true, (long)baseAddr, catalog.Count, catalog, region, note);
         }
+        // A cached base that no longer validates is stale (the game moved/freed the catalog): drop it and rescan.
+        // Before this, the race check below re-entered Read with the same stale base forever -> stack overflow crash.
+        if (baseAddr != 0) CatalogBase = 0;
 
         // Not located yet — kick off (or report) a one-time BACKGROUND scan. The slab scan is seconds-
         // long, so it must not block the API thread; the dashboard polls/refreshes until it's ready.
@@ -103,7 +106,8 @@ public sealed class Poe2Atlas
         var hi = (nint)((long)lo + 0x100_0000_0000L);
         lock (_lock)
         {
-            if (_scanning || CatalogBase != 0) return Read(anchor); // another thread won the race
+            if (_scanning || CatalogBase != 0)   // another thread won the race; no re-entry (see above)
+                return NotLocated("Scanning game memory for the atlas catalog… (one-time, ~1–2 min) — refresh shortly.");
             _scanning = true;
         }
         System.Threading.Tasks.Task.Run(() =>
