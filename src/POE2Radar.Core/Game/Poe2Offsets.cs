@@ -41,7 +41,7 @@ public static class Poe2
     {
         public static int AreaInstanceData = 0x2A0; // ✓ → AreaInstance (validated: target holds the local player). 2026-09-05 league patch shifted +0x10 (was 0x290).
         public static int UiRoot           = 0x318;  // 1.0 live --ui-hunt 2026-12-11 (self-ref, 136 kids, the largest). was 0x300; // ✓ → root UiElement (self-ref; children are UI elements). 2026-09-05 league patch shifted +0x10 (was 0x2F0).
-        public static int Camera           = 0x378; // ✓ → Camera object (Zoom @ +0x528 == 1.0 confirmed). 2026-09-05 league patch shifted +0x10 (was 0x368).
+        public static int Camera           = 0x378; // upstream v0.19 says 0x328 (Steam 1.0) but it reads zoom 0 on the standalone client too, 2026-12-11; unresolved. // ✓ → Camera object (Zoom @ +0x528 == 1.0 confirmed). 2026-09-05 league patch shifted +0x10 (was 0x368).
         public const int WorldData        = 0x310; // (GH2-drift) → WorldData (area name + camera) — TBD
         public const int UiRootStructPtr  = 0x340; // (GH2-drift) reads 0 here — TBD
     }
@@ -168,7 +168,7 @@ public static class Poe2
         // The matrix is stored duplicated (two identical 0x40-byte copies back-to-back); the first
         // copy is at +0x1A0. Row-major Matrix4x4; screen = project(world * M). Validated visually.
         public const int WorldToScreenMatrix = 0x1A0;
-        public const int Zoom = 0x528; // float, == 1.0 confirmed
+        public const int Zoom = 0x528; // upstream v0.19 says 0x510; neither validated on 1.0 // float, == 1.0 confirmed
     }
 
     /// <summary>MinimapIcon component — present on entities the game marks as map POIs (waypoints,
@@ -474,7 +474,7 @@ public static class Poe2
     {
         public static int Shift        = 0x350; // ✓ StdTuple2D<float>. 2026-09-05 league patch shifted -0x18 (was 0x368).
         public static int DefaultShift = 0x358; // ✓ StdTuple2D<float> (0,-20). 2026-09-05 league patch shifted -0x18 (was 0x370).
-        public static int Zoom         = 0x390; // ✓ float (0.5 live). 2026-09-05 league patch shifted -0x18 (was 0x3A8).
+        public static int Zoom         = 0x394; // upstream v0.19.2: tracks the Map Zoom slider (0.5 to 1.5). was 0x390; // ✓ float (0.5 live). 2026-09-05 league patch shifted -0x18 (was 0x3A8).
     }
 
     /// <summary>UiElement base — ✓ validated live (GH2's offsets drifted: Self 0x30→0x8, Flags 0x1B8→0x180).
@@ -493,7 +493,7 @@ public static class Poe2
         public const int FlagVisibleBit = 0x0B;  // ✓ visible bit (set when shown)
         public const int FlagModifyPosBit = 0x0A; // when set, PositionModifier (+0x108) is added to the parent pos
         public const int ScaleIndex     = 0x172; // byte; selects which axis scale(s) apply (1=v1,2=v2,3=v1×v2). root=3. 2026-09-05 league patch: -0x18 (was 0x18A).
-        public const int Text           = 0x360; // ✓ std::wstring of the element's displayed text. 2026-09-05 league patch: -0x30 (was 0x390) — note this is NOT the -0x18 the rest of the class moved, so derive it with --ui-textscan (offset histogram over visible elements) rather than by applying the class shift.
+        public const int Text           = 0x358; // upstream v0.19.1: verified on quest, HUD and ground-loot elements. was 0x360; // ✓ std::wstring of the element's displayed text. 2026-09-05 league patch: -0x30 (was 0x390) — note this is NOT the -0x18 the rest of the class moved, so derive it with --ui-textscan (offset histogram over visible elements) rather than by applying the class shift.
                                                   // Validated live 2026-06-14: every text element (loot tags, skill
                                                   // rows, runeforge rows) holds its UTF-16 string here.
         public static int SizeW          = 0x270; // ✓ float unscaled width  (atlas node = 40). 2026-09-05 league patch: -0x18 (was 0x288).
@@ -533,7 +533,7 @@ public static class Poe2
     /// Cheap ground-truth for "what is the user pointing at", invaluable for mapping entities/elements.</summary>
     public static class MouseOver
     {
-        public const int HostFromInGameState = 0x328;  // 1.0 candidate 2026-12-11 (UiRoot+0x10 as before; unvalidated). was 0x310; // ✓ → host object. 2026-09-05 league patch shifted +0x10 (was 0x300 — note the NEW UiRoot is 0x300, so a stale value here silently walks the UI root instead).
+        public const int HostFromInGameState = 0x310; // upstream v0.19 (unchanged by 1.0). 0x328 is the Camera.  // 1.0 candidate 2026-12-11 (UiRoot+0x10 as before; unvalidated). was 0x310; // ✓ → host object. 2026-09-05 league patch shifted +0x10 (was 0x300 — note the NEW UiRoot is 0x300, so a stale value here silently walks the UI root instead).
         public const int SubFromHost         = 0x3F0; // ✓ → sub object
         public const int EntityFromSub       = 0xA8;  // ✓ → hovered Entity (0 when nothing/UI hovered)
     }

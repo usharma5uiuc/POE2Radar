@@ -1119,6 +1119,7 @@ public sealed class Poe2Live
         shiftX = BitConverter.ToSingle(b[(Poe2.MapUiElement.Shift - start)..]);
         shiftY = BitConverter.ToSingle(b[(Poe2.MapUiElement.Shift + 4 - start)..]);
         zoom = BitConverter.ToSingle(b[(Poe2.MapUiElement.Zoom - start)..]);
+        if (!float.IsFinite(zoom) || zoom is <= 0.05f or >= 8f) return false; // upstream v0.19.2 guard
         visible = (BitConverter.ToUInt32(b) & (1u << Poe2.UiElement.FlagVisibleBit)) != 0;
         return true;
     }
