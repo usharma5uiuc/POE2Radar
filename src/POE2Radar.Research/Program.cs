@@ -134,6 +134,9 @@ if (HasFlag(args, "--chaindbg"))
 if (HasFlag(args, "--vitals"))
     return RunVitals(process, reader);
 
+if (HasFlag(args, "--buffs"))
+    return RunBuffs(process, reader);
+
 if (HasFlag(args, "--find-entities"))
     return RunFindEntities(process, reader, TryGetIntArg(args, "--window") ?? 0x4000);
 
@@ -8652,6 +8655,63 @@ static int RunVitals(ProcessHandle process, MemoryReader reader)
     }
     return 0;
 }
+
+// ── Discovery: player Buffs component layout (--buffs) ──────────────────────
+// Resolves the local player's "Buffs" component, scans it for StdVectors of pointers, and for each element
+// (a StatusEffect) probes +0x00..+0x40 for a pointer to a .dat row whose first qword is a UTF-16 id. Prints
+// every candidate so the vector offset + definition offset can be pinned (toggle a buff and re-run to confirm).
+static int RunBuffs(ProcessHandle process, MemoryReader reader)
+{
+    var (_, _, _, lp) = ResolveChain(process, reader);
+    if (lp == 0) { Console.Error.WriteLine("Could not resolve LocalPlayer (in game?)."); return 1; }
+    var comp = ResolveComponentAddr(reader, lp, "Buffs");
+    if (comp == 0) { Console.Error.WriteLine("Could not resolve Buffs component."); return 1; }
+    Console.WriteLine($"LocalPlayer 0x{lp:X}  Buffs 0x{comp:X}");
+    static bool IdLike(string s) => s.Length >= 3 && s.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_');
+    for (var off = 0x08; off <= 0x400; off += 8)
+    {
+        if (!reader.TryReadStruct<StdVector>(comp + off, out var v)) continue;
+        long f = v.First, l = v.Last, e = v.End;
+        if (f < 0x10000 || f > 0x7FFFFFFFFFFF || l < f || e < l || (l - f) % 8 != 0) continue;
+        var n = (l - f) / 8;
+        if (n is < 1 or > 512) continue;
+        var hits = new Dictionary<int, List<string>>();
+        for (var i = 0; i < Math.Min(n, 64); i++)
+        {
+            var el = SafePtr(reader, (nint)(f + i * 8));
+            if (el == 0) continue;
+            for (var o = 0; o <= 0x40; o += 8)
+            {
+                var row = SafePtr(reader, el + o);
+                var sp = row == 0 ? 0 : SafePtr(reader, row);
+                if (sp == 0) continue;
+                string s; try { s = reader.ReadStringUtf16(sp, 64); } catch { continue; }
+                if (!IdLike(s)) continue;
+                (hits.TryGetValue(o, out var list) ? list : hits[o] = new()).Add(s);
+            }
+        }
+        if (hits.Count == 0) continue;
+        Console.WriteLine($"\n  vector @+0x{off:X} count={n}");
+        foreach (var (o, ids) in hits.OrderByDescending(h => h.Value.Count))
+            Console.WriteLine($"    element+0x{o:X2} -> row -> id  ({ids.Count}): {string.Join(", ", ids.Take(40))}");
+        if (HasFlag(Environment.GetCommandLineArgs(), "--fields"))
+            for (var i = 0; i < Math.Min(n, 64); i++)
+            {
+                var el = SafePtr(reader, (nint)(f + i * 8));
+                var b = new byte[0x60];
+                if (el == 0 || reader.TryReadBytes(el, b) < b.Length) continue;
+                var row = SafePtr(reader, el + 8); var sp = row == 0 ? 0 : SafePtr(reader, row);
+                var id = sp == 0 ? "?" : reader.ReadStringUtf16(sp, 64);
+                Console.WriteLine($"    [{i,2}] 0x{el:X} {id,-40} f18={BitConverter.ToSingle(b,0x18),-9:G5} f1C={BitConverter.ToSingle(b,0x1C),-9:G5} f20={BitConverter.ToSingle(b,0x20),-6:G4} i28={BitConverter.ToInt32(b,0x28)} tail={Convert.ToHexString(b,0x30,0x30)}");
+            }
+        var first = SafePtr(reader, (nint)f);
+        var raw = new byte[0x60];
+        if (first != 0 && reader.TryReadBytes(first, raw) == raw.Length)
+            Console.WriteLine($"    element[0] 0x{first:X} raw: {Convert.ToHexString(raw)}");
+    }
+    return 0;
+}
+
 
 // ── Discovery: entity-list StdMap offset within AreaInstance ────────────────
 // Scans [AreaInstance, +scan) for {ptr Head, int Size} pairs that validate as a std::map of

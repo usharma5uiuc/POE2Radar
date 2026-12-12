@@ -405,6 +405,33 @@ public sealed class Poe2Live
         return new Vitals(hp.Current, Unreserved(hp), mana.Current, Unreserved(mana), es.Current, Unreserved(es));
     }
 
+    public readonly record struct Buff(string Id, float TotalTime, float TimeLeft, int Charges);
+
+    /// <summary>The local player's active buffs (Buffs component StatusEffect vector), deduped by id (the game
+    /// keeps many buffs twice; the copy with the most charges wins). Null when the component can't be read.</summary>
+    public List<Buff>? PlayerBuffs(nint localPlayer)
+    {
+        var comp = ResolveComponent(localPlayer, "Buffs");
+        if (comp == 0 || !_reader.TryReadStruct<StdVector>(comp + Poe2.Buffs.StatusEffects, out var v)) return null;
+        var n = ((long)v.Last - (long)v.First) / 8;
+        if (v.First == 0 || n is < 0 or > 512) return null;
+        var byId = new Dictionary<string, Buff>(StringComparer.Ordinal);
+        for (var i = 0; i < n; i++)
+        {
+            var el = Ptr(v.First + (nint)(i * 8));
+            var row = el == 0 ? 0 : Ptr(el + Poe2.StatusEffect.Definition);
+            var idPtr = row == 0 ? 0 : Ptr(row);
+            if (idPtr == 0) continue;
+            var id = _reader.ReadStringUtf16(idPtr, 64);
+            if (id.Length == 0) continue;
+            _reader.TryReadStruct<float>(el + Poe2.StatusEffect.TotalTime, out var total);
+            _reader.TryReadStruct<float>(el + Poe2.StatusEffect.TimeLeft, out var left);
+            _reader.TryReadStruct<ushort>(el + Poe2.StatusEffect.Charges, out var charges);
+            if (!byId.TryGetValue(id, out var prev) || charges > prev.Charges) byId[id] = new Buff(id, total, left, charges);
+        }
+        return byId.Values.ToList();
+    }
+
     private static int Unreserved(VitalStruct v)
     {
         var reserved = (int)Math.Ceiling(v.ReservedFraction / 10000f * v.Max) + v.ReservedFlat;

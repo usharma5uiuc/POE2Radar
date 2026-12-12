@@ -94,7 +94,8 @@ to re-pin the UiElement visibility bit). Run those three in order after a patch 
 and mid-buffer (WorldAreas row strings, terrain StdVector end pointers), so an alignment filter
 silently hides the very fields you are looking for.
 
-Other probes: `--hp` (value-scan), `--vitals`
+Other probes: `--hp` (value-scan), `--buffs [--fields]` (player Buffs component: finds the StatusEffect vector
+and decodes each buff id/timer/charges; re-run after a patch to re-pin `Poe2.Buffs`/`Poe2.StatusEffect`), `--vitals`
 (dump the local player's Life component — what the configured Health/Mana/ES offsets read + every
 valid VitalStruct in the component; the per-patch re-validation for the vital offsets that monster HP bars use), `--chain`,
 `--entity`, `--find`/`--find-entities`/`--find-terrain`/`--find-map`, `--tiles`, `--rarity`,
@@ -154,6 +155,10 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   `+0x00`, Slot `+0x08`. Item = Entity; Mods rarity `+0x94`/identified `+0x90`, affix vecs Implicit `+0xA0`/
   Explicit `+0xB8`/Enchant `+0xD0` (ModArrayStruct stride `0x40`, `+0x28` → Mods.dat row → first qword →
   UTF-16 internal mod id); Stack count `+0x18`; RenderItem art `+0x28`.
+- Buffs (✓ live 1.0, Research `--buffs`): `Buffs` component `+0x160` = StdVector<StatusEffect*>; StatusEffect
+  `+0x08` → BuffDefinitions row (first qword → UTF-16 id, e.g. `stolen_sight`), TotalTime `+0x18` / TimeLeft `+0x1C`
+  (float, +inf = permanent), Charges `+0x40` (ushort). Many buffs appear twice; `Poe2Live.PlayerBuffs` dedupes.
+  Served at `/api/buffs`.
 - **Still TBD:** camera world→screen matrix (for world-space nameplates). (Area Name is solved — see
   AreaInfo `+0x08` above.)
 

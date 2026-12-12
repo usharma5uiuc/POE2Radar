@@ -122,6 +122,15 @@ public sealed partial class RadarApp
                 // POST {"forget":true} drops every remembered hideout (and the position anchors) for this league + character.
                 if (method == "POST" && body.Contains("\"forget\"") && body.Contains("true")) _hideoutMem.Clear();
                 return new { enabled = _settings.HideoutMemory, key = _hideoutMem.Key, count = _hideoutMem.Count, anchors = _hideoutMem.AnchorCount };
+            case "/api/buffs":
+                // The local player's active buffs (id, seconds total/left, charges); total/left are null when permanent.
+                lock (_liveApi)
+                {
+                    if (!_liveApi.TryResolve(out _, out _, out var lp) || _liveApi.PlayerBuffs(lp) is not { } buffs)
+                        return new { inGame = false, buffs = Array.Empty<object>() };
+                    static float? Finite(float f) => float.IsFinite(f) ? MathF.Round(f, 2) : null;
+                    return new { inGame = true, buffs = buffs.OrderBy(b => b.Id).Select(b => new { id = b.Id, total = Finite(b.TotalTime), left = Finite(b.TimeLeft), charges = b.Charges }) };
+                }
             case "/api/quest-scan":
                 // Quest-relevant entities seen in the current area (also appended to logs/quest_scan.jsonl).
                 return new { area = _qsAreaName, entries = _qsCurrent };

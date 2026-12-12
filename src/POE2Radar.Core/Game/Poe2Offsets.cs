@@ -138,6 +138,22 @@ public static class Poe2
         public static int EnergyShield = 0x24C; // ✓ VitalStruct. 1.0 (2026-12-12): self-heal relocated 0x264->0x24C on every start (at 0x264 the 700 ES lands in reservedFlat, i.e. 0x18 off). 2026-11 'Forbidden Rites' patch: the runtime self-heal relocated it 0x248->0x264 live (was 0x230 before 2026-09-05). Re-check with Research --vitals
     }
 
+    /// <summary>Buffs component — ✓ live 1.0 (2026-12-12, Research --buffs): StatusEffects is a StdVector of
+    /// StatusEffect*; each entry's +0x08 → BuffDefinitions row whose first qword → UTF-16 id ("stolen_sight",
+    /// "grace_period"). Many buffs appear twice in the vector (distinct entries); readers dedupe by id.</summary>
+    public static class Buffs
+    {
+        public const int StatusEffects = 0x160; // ✓ StdVector<StatusEffect*>
+    }
+
+    public static class StatusEffect
+    {
+        public const int Definition = 0x08; // ✓ → BuffDefinitions row (+0x00 → UTF-16 id)
+        public const int TotalTime  = 0x18; // ✓ float seconds; +inf = permanent (grace_period read 60)
+        public const int TimeLeft   = 0x1C; // ✓ float seconds (grace_period 56.6 of 60)
+        public const int Charges    = 0x40; // ✓ ushort stacks (ghost_dance_stacks 3, wind_dancer_tracker 2-3; +0x42 is unrelated)
+    }
+
     /// <summary>VitalStruct — ✓ (Max/Current confirmed). Reuse <see cref="VitalStruct"/> for reads.</summary>
     public static class Vital
     {
