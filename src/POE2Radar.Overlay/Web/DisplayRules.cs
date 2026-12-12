@@ -249,6 +249,13 @@ public sealed class DisplayRules
         });
         Cat("Player",        "Player",     null,     st.Player);
         Cat("NPC",           "Npc",        null,     st.Npc);
+        // Minimap-flagged chests no earlier rule claimed (strongbox/league/Final Letter come first): quest
+        // corpses and story containers in the 1.0 acts the curated data doesn't cover yet.
+        rules.Add(new DisplayRule
+        {
+            Name = "Marked Chest", Categories = new() { "Chest" }, Poi = "Yes",
+            Shape = "Exclamation", Color = "#FFE14D", Opacity = 1f, Size = 6.5f, Label = "Marked Chest",
+        });
         Cat("Chest · Unique", "Chest", "Unique", st.ChestUnique);
         Cat("Chest · Rare",   "Chest", "Rare",   st.ChestRare);
         Cat("Chest · Magic",  "Chest", "Magic",  st.ChestMagic);

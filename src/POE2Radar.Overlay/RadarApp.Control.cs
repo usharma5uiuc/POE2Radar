@@ -122,6 +122,9 @@ public sealed partial class RadarApp
                 // POST {"forget":true} drops every remembered hideout (and the position anchors) for this league + character.
                 if (method == "POST" && body.Contains("\"forget\"") && body.Contains("true")) _hideoutMem.Clear();
                 return new { enabled = _settings.HideoutMemory, key = _hideoutMem.Key, count = _hideoutMem.Count, anchors = _hideoutMem.AnchorCount };
+            case "/api/quest-scan":
+                // Quest-relevant entities seen in the current area (also appended to logs/quest_scan.jsonl).
+                return new { area = _qsAreaName, entries = _qsCurrent };
             case "/api/flips":
                 // Exchange flip leads from poe.ninja averages (read-only; kicks a throttled background refresh).
                 _flips ??= new Pricing.FlipFinder(_priceBook);

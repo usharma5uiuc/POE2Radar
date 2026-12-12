@@ -1153,6 +1153,63 @@ public sealed partial class RadarApp : IDisposable
         _monoRender = new MonolithRender(areaHash, markers);
     }
 
+    // ── Quest scan (user 2026-12-11: scan every new area for quest stuff; the 1.0 acts aren't in the curated
+    // campaign data). Every 2 s, collect quest-ish entities in the area; each NEW one (metadata + coarse position)
+    // (by entity id) is appended to logs/quest_scan.jsonl and listed by /api/quest-scan. Read-only bookkeeping, no drawing.
+    private uint _qsArea;
+    private volatile string _qsAreaName = "";
+    private volatile object[] _qsCurrent = Array.Empty<object>();
+    private readonly Dictionary<uint, object> _qsSeen = new();
+    private DateTime _qsNext;
+    private static readonly string[] QuestNoise =
+        { "Waypoint", "Checkpoint", "Expedition", "Stash", "WorldItem", "AreaTransition", "Portal", "Ritual",
+          "Breach", "StrongBoxes", "Shrine", "Essence" };
+
+    private static bool IsQuestish(Poe2Live.EntityDot e)
+    {
+        if (e.Category is Poe2Live.EntityCategory.Player) return false;
+        var m = e.Metadata;
+        if (m.Contains("Quest", StringComparison.OrdinalIgnoreCase)) return true;   // QuestObjects / QuestChests / quest NPCs
+        if (!e.Poi || e.Category == Poe2Live.EntityCategory.Monster) return false;   // else: minimap-flagged non-monsters only
+        foreach (var n in QuestNoise) if (m.Contains(n, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    private void QuestScan(uint areaHash, string areaCode)
+    {
+        if (DateTime.UtcNow < _qsNext) return;
+        _qsNext = DateTime.UtcNow.AddSeconds(2);
+        if (areaHash != _qsArea) { _qsArea = areaHash; _qsSeen.Clear(); }
+        var areaName = _live.AreaName(_lastAreaInstance);
+        _qsAreaName = areaName;
+        List<string>? lines = null;
+        foreach (var e in _entities)
+        {
+            if (!IsQuestish(e)) continue;
+            var key = e.Id;                                    // per-area entity id: escorts that walk with you log once
+            var known = _qsSeen.ContainsKey(key);
+            var rec = new
+            {
+                t = DateTime.Now.ToString("s"), area = areaName, code = areaCode, meta = e.Metadata,
+                name = EntityNameResolver.Shared.ResolveOrShorten(e.Metadata), cat = e.Category.ToString(),
+                x = (int)e.Grid.X, y = (int)e.Grid.Y, poi = e.Poi, done = e.IconComplete,
+            };
+            _qsSeen[key] = rec;                                // latest position for /api/quest-scan
+            if (!known) (lines ??= new()).Add(System.Text.Json.JsonSerializer.Serialize(rec));
+        }
+        if (lines != null)
+        {
+            try
+            {
+                var dir = Path.Combine(AppContext.BaseDirectory, "logs");
+                Directory.CreateDirectory(dir);
+                File.AppendAllLines(Path.Combine(dir, "quest_scan.jsonl"), lines);
+            }
+            catch { /* logging only */ }
+        }
+        _qsCurrent = _qsSeen.Values.ToArray();
+    }
+
     // GGG description markup → plain text: "[Rarity|Unique] Bow" → "Unique Bow", "[Spear]" → "Spear".
     private static string StripMarkup(string s) =>
         System.Text.RegularExpressions.Regex.Replace(s ?? "", @"\[(?:[^\]|]*\|)?([^\]]*)\]", "$1").Trim();
@@ -1552,6 +1609,7 @@ public sealed partial class RadarApp : IDisposable
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
         UpdateMonoliths(areaInstance, areaLevel, areaHash);
+        QuestScan(areaHash, areaCode);
 
 
         // Rebuild the unified navigation-target list (tiles + entity POIs) for this tick.
