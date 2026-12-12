@@ -220,6 +220,7 @@ public sealed partial class RadarApp : IDisposable
     private volatile PerfSample _perf = PerfSample.Zero; // read-call / bytes / CPU rates over the fps window — /state
     private long _perfReads, _perfBytes, _perfFails;     // reader totals at the last sample (render thread only)
     private TimeSpan _perfCpu;                           // process CPU time at the last sample
+    private readonly long[] _failRealBase = new long[3]; // per-reader RealFailedReads at the window start
     private readonly long[] _failSeen = new long[3];     // per-reader FailedReads at the last LogReadFailures
     private readonly HashSet<int> _failStatuses = [];   // non-null NTSTATUSes sampled this window
     private long _failWindowStart = Environment.TickCount64, _failWindowBase;   // window start + RealFailedReads sum then
@@ -337,6 +338,16 @@ public sealed partial class RadarApp : IDisposable
         if (now - _failWindowStart < 60_000) return;
         var rate = (real - _failWindowBase) * 1000.0 / (now - _failWindowStart);
         _failWindowStart = now; _failWindowBase = real;
+        string[] readerNames = ["world", "render", "api"];
+        var perReader = new List<string>();
+        for (var i = 0; i < readers.Length; i++)
+        {
+            var r = readers[i].RealFailedReads;
+            var perSec = (r - _failRealBase[i]) / 60.0;
+            _failRealBase[i] = r;
+            if (perSec >= 1) perReader.Add($"         {readerNames[i]}: {perSec:F0}/s, e.g. {readers[i].LastFailSite}");
+            readers[i].SampleNextFailure = true;   // fresh call site for the next window
+        }
         _lastFailRate = (float)rate;
         _lastFailStatuses = string.Join(", ", _failStatuses.Select(st => MemoryReader.DescribeStatus(st).Split(':')[0]));
         if (rate < HotFailPerSec) { _failHotWindows = 0; _failStatuses.Clear(); return; }
@@ -344,6 +355,7 @@ public sealed partial class RadarApp : IDisposable
         var names = string.Join(", ", _failStatuses.Select(s => MemoryReader.DescribeStatus(s).Split(':')[0]));
         _failStatuses.Clear();
         Console.WriteLine($"Read failures high: {rate:F0}/s over the last minute ({names}).");
+        foreach (var line in perReader) Console.WriteLine(line);
         if (++_failHotWindows == 3)
         {
             Console.WriteLine(OrCodes.Line("OR-060", "Read failures high for 3 minutes in a row: an offset has likely drifted."));
@@ -1154,12 +1166,14 @@ public sealed partial class RadarApp : IDisposable
     }
 
     // ── Quest scan (user 2026-12-11: scan every new area for quest stuff; the 1.0 acts aren't in the curated
-    // campaign data). Every 2 s, collect quest-ish entities in the area; each NEW one (metadata + coarse position)
-    // (by entity id) is appended to logs/quest_scan.jsonl and listed by /api/quest-scan. Read-only bookkeeping, no drawing.
+    // campaign data). Every 2 s, collect quest-ish entities in the area (by entity id) for /api/quest-scan; each
+    // area code + metadata pair is appended to logs/quest_scan.jsonl once ever, so revisiting a hideout or town
+    // doesn't re-log its NPCs and benches (seeded from the file on first use). Read-only bookkeeping, no drawing.
     private uint _qsArea;
     private volatile string _qsAreaName = "";
     private volatile object[] _qsCurrent = Array.Empty<object>();
     private readonly Dictionary<uint, object> _qsSeen = new();
+    private HashSet<string>? _qsLogged;   // "areaCode|metadata" already in quest_scan.jsonl
     private DateTime _qsNext;
     private static readonly string[] QuestNoise =
         { "Waypoint", "Checkpoint", "Expedition", "Stash", "WorldItem", "AreaTransition", "Portal", "Ritual",
@@ -1182,6 +1196,8 @@ public sealed partial class RadarApp : IDisposable
         if (areaHash != _qsArea) { _qsArea = areaHash; _qsSeen.Clear(); }
         var areaName = _live.AreaName(_lastAreaInstance);
         _qsAreaName = areaName;
+        var file = Path.Combine(AppContext.BaseDirectory, "logs", "quest_scan.jsonl");
+        _qsLogged ??= LoadQuestLogged(file);
         List<string>? lines = null;
         foreach (var e in _entities)
         {
@@ -1195,19 +1211,35 @@ public sealed partial class RadarApp : IDisposable
                 x = (int)e.Grid.X, y = (int)e.Grid.Y, poi = e.Poi, done = e.IconComplete,
             };
             _qsSeen[key] = rec;                                // latest position for /api/quest-scan
-            if (!known) (lines ??= new()).Add(System.Text.Json.JsonSerializer.Serialize(rec));
+            if (!known && _qsLogged.Add(areaCode + "|" + e.Metadata))
+                (lines ??= new()).Add(System.Text.Json.JsonSerializer.Serialize(rec));
         }
         if (lines != null)
         {
             try
             {
-                var dir = Path.Combine(AppContext.BaseDirectory, "logs");
-                Directory.CreateDirectory(dir);
-                File.AppendAllLines(Path.Combine(dir, "quest_scan.jsonl"), lines);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.AppendAllLines(file, lines);
             }
             catch { /* logging only */ }
         }
         _qsCurrent = _qsSeen.Values.ToArray();
+    }
+
+    private static HashSet<string> LoadQuestLogged(string file)
+    {
+        var set = new HashSet<string>();
+        try
+        {
+            foreach (var line in File.Exists(file) ? File.ReadLines(file) : [])
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(line);
+                var r = doc.RootElement;
+                set.Add(r.GetProperty("code").GetString() + "|" + r.GetProperty("meta").GetString());
+            }
+        }
+        catch { /* a bad line only means some entries log again */ }
+        return set;
     }
 
     // GGG description markup → plain text: "[Rarity|Unique] Bow" → "Unique Bow", "[Spear]" → "Spear".

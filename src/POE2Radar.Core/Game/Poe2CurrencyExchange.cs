@@ -106,7 +106,7 @@ public sealed class Poe2CurrencyExchange
     /// stride-0x10 array with ≥1 priced order (Get&gt;0 &amp;&amp; Give&gt;0 &amp;&amp; ListedCount&gt;0) among its first entries.</summary>
     private bool IsStockVec(nint vecAddr)
     {
-        if (!_reader.TryReadStruct<StdVector>(vecAddr, out var v) || v.First == 0) return false;
+        if (!_reader.TryReadStruct<StdVector>(vecAddr, out var v) || !HeapPtr(v.First)) return false;
         var bytes = (long)v.Last - (long)v.First;
         if (bytes <= 0 || bytes > 0x80000 || bytes % Poe2.CurrencyExchange.EntryStride != 0) return false;
         var count = bytes / Poe2.CurrencyExchange.EntryStride;
@@ -123,7 +123,7 @@ public sealed class Poe2CurrencyExchange
     private List<StockEntry> ReadStock(nint vecAddr)
     {
         var result = new List<StockEntry>();
-        if (!_reader.TryReadStruct<StdVector>(vecAddr, out var v) || v.First == 0) return result;
+        if (!_reader.TryReadStruct<StdVector>(vecAddr, out var v) || !HeapPtr(v.First)) return result;
         var bytes = (long)v.Last - (long)v.First;
         if (bytes <= 0 || bytes > 0x80000 || bytes % Poe2.CurrencyExchange.EntryStride != 0) return result;
         var count = (int)(bytes / Poe2.CurrencyExchange.EntryStride);
@@ -151,6 +151,11 @@ public sealed class Poe2CurrencyExchange
         n = ((long)last - (long)first) / 8;
         return n is > 0 and <= 4000;
     }
+
+    // The panel search probes this vector slot on EVERY visible UiRoot child each tick; on non-panel children it
+    // holds floats/ints (e.g. 0x7F0080007F007C00), so reject anything that isn't an 8-aligned user-mode heap address
+    // before reading entries. Heaps sit above 4 GB (high-entropy ASLR).
+    private static bool HeapPtr(nint p) => (ulong)p is >= 0x1_0000_0000 and <= 0x7FFFFFFFFFFF && (p & 7) == 0;
 
     private nint Ptr(nint addr)
     {

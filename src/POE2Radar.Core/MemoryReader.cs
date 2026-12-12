@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -36,6 +37,11 @@ public sealed class MemoryReader
     /// <summary>NTSTATUS of the most recent failed read on this reader (0 = none yet). Each reader stack is
     /// owned by one thread, so this is per-thread in practice. See <see cref="DescribeStatus"/>.</summary>
     public int LastStatus { get; private set; }
+
+    /// <summary>Diagnostics: set true to record the address + call site of the next non-null failed read
+    /// into <see cref="LastFailSite"/> (one stack walk per arm, so arm it at most about once a minute).</summary>
+    public volatile bool SampleNextFailure = true;
+    public string LastFailSite { get; private set; } = "";
 
     // Pseudo-statuses for failures that never reach the syscall.
     public const int StatusNullAddress = unchecked((int)0xE0000001);
@@ -228,6 +234,15 @@ public sealed class MemoryReader
         LastStatus = status;
         Interlocked.Increment(ref _failedReads);
         Interlocked.Increment(ref _realFailedReads);
+        if (SampleNextFailure)
+        {
+            SampleNextFailure = false;
+            var site = new StackTrace(1, false).GetFrames()
+                .Select(f => f.GetMethod())
+                .Where(m => m?.DeclaringType != typeof(MemoryReader))
+                .Take(4).Select(m => $"{m!.DeclaringType?.Name}.{m.Name}");
+            LastFailSite = $"0x{address:X} size {size} in {string.Join(" < ", site)}";
+        }
         return false;
     }
 

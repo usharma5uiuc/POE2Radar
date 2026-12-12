@@ -1754,7 +1754,11 @@ public sealed class Poe2Live
         if (!_reader.TryReadStruct<long>(addr + 0x18, out var cap) || cap < len) return string.Empty;
         if (cap < 8) return _reader.ReadStringUtf16(addr, (int)len);
         var ptr = Ptr(addr);
-        return ptr == 0 ? string.Empty : _reader.ReadStringUtf16(ptr, (int)len);
+        // UI scans read +Text on every element; non-text elements hold floats/ints there (0x3F800000 = 1.0f,
+        // 0x300000002F) that pass Ptr's range check. A wstring's heap buffer is its own allocation, so it is
+        // 16-byte aligned. ponytail: game heaps sit above 4 GB (high-entropy ASLR); if a real string ever lives
+        // lower, swap the 4 GB test for a VirtualQuery'd region check.
+        return (ulong)ptr < 0x1_0000_0000 || (ptr & 0xF) != 0 ? string.Empty : _reader.ReadStringUtf16(ptr, (int)len);
     }
 
     /// <summary>Safe pointer read: 0 on failure or implausible (non-user-mode) value.</summary>
