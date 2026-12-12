@@ -41,7 +41,7 @@ public static class Poe2
     {
         public static int AreaInstanceData = 0x2A0; // ✓ → AreaInstance (validated: target holds the local player). 2026-09-05 league patch shifted +0x10 (was 0x290).
         public static int UiRoot           = 0x318;  // 1.0 live --ui-hunt 2026-12-11 (self-ref, 136 kids, the largest). was 0x300; // ✓ → root UiElement (self-ref; children are UI elements). 2026-09-05 league patch shifted +0x10 (was 0x2F0).
-        public static int Camera           = 0x378; // upstream v0.19 says 0x328 (Steam 1.0) but it reads zoom 0 on the standalone client too, 2026-12-11; unresolved. // ✓ → Camera object (Zoom @ +0x528 == 1.0 confirmed). 2026-09-05 league patch shifted +0x10 (was 0x368).
+        public static int Camera           = 0x338; // ✓ standalone 1.0 (2026-12-11 --ui-hunt: float 1.0 @ +0x510). Steam/upstream = 0x328: standalone InGameState fields sit +0x10 above Steam (AreaInstance 0x2A0 vs 0x290, UiRoot 0x318 vs 0x308).
         public const int WorldData        = 0x310; // (GH2-drift) → WorldData (area name + camera) — TBD
         public const int UiRootStructPtr  = 0x340; // (GH2-drift) reads 0 here — TBD
     }
@@ -168,7 +168,7 @@ public static class Poe2
         // The matrix is stored duplicated (two identical 0x40-byte copies back-to-back); the first
         // copy is at +0x1A0. Row-major Matrix4x4; screen = project(world * M). Validated visually.
         public const int WorldToScreenMatrix = 0x1A0;
-        public const int Zoom = 0x528; // upstream v0.19 says 0x510; neither validated on 1.0 // float, == 1.0 confirmed
+        public const int Zoom = 0x510; // ✓ float 1.0 on 1.0 (upstream v0.19 + --ui-hunt). was 0x528
     }
 
     /// <summary>MinimapIcon component — present on entities the game marks as map POIs (waypoints,
@@ -533,7 +533,7 @@ public static class Poe2
     /// Cheap ground-truth for "what is the user pointing at", invaluable for mapping entities/elements.</summary>
     public static class MouseOver
     {
-        public const int HostFromInGameState = 0x310; // upstream v0.19 (unchanged by 1.0). 0x328 is the Camera.  // 1.0 candidate 2026-12-11 (UiRoot+0x10 as before; unvalidated). was 0x310; // ✓ → host object. 2026-09-05 league patch shifted +0x10 (was 0x300 — note the NEW UiRoot is 0x300, so a stale value here silently walks the UI root instead).
+        public const int HostFromInGameState = 0x328; // 1.0 candidate = UiRoot+0x10 (pre-1.0 relation). Upstream still lists 0x310 (not updated for 1.0). Unvalidated.
         public const int SubFromHost         = 0x3F0; // ✓ → sub object
         public const int EntityFromSub       = 0xA8;  // ✓ → hovered Entity (0 when nothing/UI hovered)
     }
@@ -607,37 +607,25 @@ public static class Poe2
     /// reading +0x08 fixed web-UI filters where Prettify(code) mismatched the in-game name.</summary>
     public static class AtlasMapRow
     {
-        public const int WorldAreaName = 0x32; // ✓ live 2026-09-05 — packed ptr → localized name ("[DNT] District B"). 2026-09-05: was 0x08, which now holds an art path (*.dds), not the name.
+        public const int WorldAreaId   = 0x00; // upstream v0.19.1 (Steam 1.0): node +0x320 → WorldAreas row, Id "MapXxx"
+        public const int WorldAreaName = 0x08; // upstream v0.19.1: localized display name
     }
 
     public static class AtlasNode
     {
-        public const int MapNodeId   = 0x328; // 1.0 static candidate, unvalidated (node class fields +0x28 in 1.0 build 53D9000-6B1BADC3; LOW: the ctor writes a .dat file ptr at 0x328, alt 0x320; was 0x300). // ✓ u32 — distinct per node
-        public const int Content     = 0x310; // ⚠ 2026-09-05: this slot is now GridPos, NOT a content-row ptr. Rolled content lives on the +0x300 row at +0x38. Do not read as content.
-        public const int State       = 0x32C; // (community) u8 state (seen =1 on loaded nodes)
-        public const int Biome       = 0x32E; // ⚠ 2026-09-05: NO LONGER a 0..12 biome index (byte scatter 0..255). Independently confirmed by --atlas-nodescan finding no biome-shaped field anywhere on the node or its data struct. Unresolved — do not rely on it.
-        public const int Flags       = 0x357; // 1.0 static candidate, unvalidated (+0x28, aligned in FUN_140cbd260/FUN_140cf6df0; was 0x32F). // (community) u8: bit0 unlocked, bit1 visited
-        public const int GridPos     = 0x348;  // 1.0 static candidate, unvalidated (+0x28: ctor FUN_140cbbd50 copies the grid qword here, aligned 0x320->0x348 in FUN_140cbd260; was 0x320). // ✓ live 2026-12-07 (Nov 17 build, back at 0x320) X[-32..47] Y[-32..63], 651/651 distinct (--atlas-graph). Was 0x310 on 2026-09-05 (StdTuple2D<int> X[-48..31] Y[16..127]) — the node-graph key. 2026-09-05: was 0x320. // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
-        public const int Completion  = 0x339; // (community) u8 per-node completion id
-        public const int ContentVec  = 0x350; // (community) StdVector begin (content list); End @ +0x358
-
-        /// <summary>Alternate node-DATA model (GameHelper2): <c>*(*(node+0x10)+0x20)</c> → a struct with
-        /// biome <c>+0x2CE</c> / status byte <c>+0x2CF</c> (bit0 accessible, bit1 completed) / mapId at
-        /// <c>+0x2A0</c> (ptr→ptr→ptr→UTF-16 "MapXxx"). Validated live 2026-06-08 (biome matches the
-        /// element's own <see cref="Biome"/> 200/200). POE2Radar reads biome/mapId DIRECTLY off the
-        /// element (<see cref="Biome"/>, <see cref="MapNodeId"/> + the +0x300 EndgameMaps row), so this
-        /// deeper model is an alternate source, not required.</summary>
+        // Ported from upstream v0.19.1 (Sikaka, Steam 1.0, 2026-12-11); node-internal so Steam == standalone.
+        public const int WorldArea   = 0x320; // WorldAreas row pointer (map code + display name)
+        public const int Content     = 0x338; // optional EndgameMapAtlas row pointer (rolled content)
+        public const int GridPos     = 0x348; // signed (X,Y), verified upstream against all 584 live graph edges (matches our static RE)
+        public const int ContentVec  = 0x350; // (community) StdVector begin (content list)
+        public const int Biome       = 0x356;
+        public const int State       = 0x357; // low nibble: 1/2 accessible, 3 completed (upstream, checked vs the Atlas preview)
+        public const int MapNodeId   = 0x358; // node index, can repeat across regions
+        public const int Current     = 0x35C; // == 1 on the node showing the player marker
         public const int DataStorage = 0x10;   // *(node+0x10) → storage
         public const int DataModel   = 0x20;   // *(storage+0x20) → nodeData
         public const int DataBiome   = 0x2CE;  // u8 within nodeData
         public const int DataStatus  = 0x2CF;  // ✓ live 2026-12-07 (Nov 17 build, back at 0x2CF; --atlas-statusdiff after one map on a fresh atlas: done map = 0x03, 3 nodes). 2026-09-05 was 0x2BC — u8 within nodeData: bit0 accessible, bit1 completed, bit2 locked.
-                                               // 2026-09-05: was 0x2CF, which now reads a CONSTANT — so every node reported
-                                               // Completed=true and `atlasHideCompleted` hid the entire atlas. Re-found by
-                                               // --atlas-gridscan's status sweep: {1 x177 accessible, 3 x70 completed, 4 x153 locked}.
-        /// <summary>Player hideout nodes (server-side MTX hideouts, live 2026-12-07 on the Nov 17 build; Research
-        /// --atlas-hideouts re-finds both by string sniff). Owner = std::wstring account name "Name#1234" (empty on
-        /// other nodes); Reward = EndgamePlayerHideoutRewards.dat row ptr (null on other nodes; +0x3D8 = the .dat
-        /// file object). Claimable hideout maps have no owner/reward; their EndgameMaps code ends "_Claimable".</summary>
         public const int HideoutOwner  = 0x3D8; // 1.0 static candidate, unvalidated: ctor FUN_140cbbd50 builds the std::wstring here (was 0x3B0)
         public const int HideoutReward = 0x3F8; // 1.0 static candidate, unvalidated: ctor FUN_140cbbd50 stores the EndgamePlayerHideoutRewards row here, .dat file at +0x400 (was 0x3D0/0x3D8)
         public const int DataMapId   = 0x290;  // ✓ live 2026-09-05 — ptr chain → UTF-16 "MapXxx" (the ROLLED map). 2026-09-05: was 0x2A0.  // ptr chain → UTF-16 "MapXxx"
@@ -653,7 +641,7 @@ public static class Poe2
     /// Re-discover after a patch with <c>POE2Radar.Research --atlas-graph</c>.</summary>
     public static class AtlasGraph
     {
-        public const int ConnectionsVec = 0x590; // ✓ live 2026-09-05 canvas StdVector<edge>; End @ +0x598. 2026-09-05: was 0x5A8 (-0x18). // on the node canvas: StdVector<edge> begin; End @ +0x5B0
+        public const int ConnectionsVec = 0x5E8; // upstream v0.19.1 (Steam 1.0) canvas StdVector<edge>; End @ +0x5F0. was 0x590
         public const int EdgeStride     = 20;
         public const int EdgeSourceOff  = 0x04;  // StdTuple2D<int>
         public const int EdgeTargetOff  = 0x0C;  // StdTuple2D<int>
@@ -686,8 +674,10 @@ public static class Poe2
 
     public static class AtlasPanel
     {
-        public const int UiRootChildIndex  = 21; // ✓ live 2026-12-07 (Nov 17 build; was 22). Research --atlas-hideouts prints the live index. A wrong index silently reads the atlas as closed.
-        public const int ExpectedChildCount = 18; // ✓ signature (panel had 18 children closed + open)
+        public const int UiRootChildIndex        = 23; // upstream v0.19.1: World screen (title at child path 23.3.1)
+        public const int ExpectedChildCount      = 21; // World panel open
+        public const int MapViewChildIndex       = 0;
+        public const int EndgameCanvasChildIndex = 6;  // World child path 0.6, hidden on campaign tabs
     }
 
     /// <summary>World hover tracker (community, 2026-06-07): <c>*(UiRoot+0x7D8)+0x630</c>; hovered entity
