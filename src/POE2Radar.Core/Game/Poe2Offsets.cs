@@ -674,7 +674,7 @@ public static class Poe2
 
     public static class AtlasPanel
     {
-        public const int UiRootChildIndex        = 23; // upstream v0.19.1: World screen (title at child path 23.3.1)
+        public const int UiRootChildIndex        = 22; // start hint only: Poe2Atlas.WorldPanel finds it by ExpectedChildCount (23 upstream, 22 live 2026-12-12)
         public const int ExpectedChildCount      = 21; // World panel open
         public const int MapViewChildIndex       = 0;
         public const int EndgameCanvasChildIndex = 6;  // World child path 0.6, hidden on campaign tabs

@@ -323,7 +323,7 @@ public sealed class Poe2Atlas
 
     public bool IsWorldOpen(nint inGameState)
     {
-        var panel = ChildAt(Ptr(inGameState + Poe2.InGameState.UiRoot), Poe2.AtlasPanel.UiRootChildIndex);
+        var panel = WorldPanel(Ptr(inGameState + Poe2.InGameState.UiRoot));
         return panel != 0 && HierarchicallyVisible(panel);
     }
 
@@ -838,9 +838,38 @@ public sealed class Poe2Atlas
 
     private nint EndgameCanvas(nint uiRoot)
     {
-        var world = ChildAt(uiRoot, Poe2.AtlasPanel.UiRootChildIndex);
+        var world = WorldPanel(uiRoot);
         var mapView = ChildAt(world, Poe2.AtlasPanel.MapViewChildIndex);
         return ChildAt(mapView, Poe2.AtlasPanel.EndgameCanvasChildIndex);
+    }
+
+    // The World panel's UiRoot index drifts (23 on upstream, 22 live 2026-12-12), so it's found by shape: the
+    // UiRoot child with exactly ExpectedChildCount children. Cached; rescanned at most once a second on a miss.
+    private int _worldIdx = Poe2.AtlasPanel.UiRootChildIndex;
+    private long _worldScanAt;
+    private nint WorldPanel(nint uiRoot)
+    {
+        var p = ChildAt(uiRoot, _worldIdx);
+        if (IsWorldShape(p)) return p;
+        if (uiRoot == 0 || Environment.TickCount64 < _worldScanAt) return 0;
+        _worldScanAt = Environment.TickCount64 + 1000;
+        var n = ChildCount(uiRoot);
+        for (var i = 0; i < n && i < 512; i++)
+        {
+            var c = ChildAt(uiRoot, i);
+            if (IsWorldShape(c)) { _worldIdx = i; return c; }
+        }
+        return 0;
+    }
+
+    private bool IsWorldShape(nint p) => p != 0 && ChildCount(p) == Poe2.AtlasPanel.ExpectedChildCount
+        && ChildAt(ChildAt(p, Poe2.AtlasPanel.MapViewChildIndex), Poe2.AtlasPanel.EndgameCanvasChildIndex) != 0;
+
+    private long ChildCount(nint el)
+    {
+        var first = Ptr(el + Poe2.UiElement.Children);
+        return first != 0 && _reader.TryReadStruct<nint>(el + Poe2.UiElement.ChildrenEnd, out var end) && end >= first
+            ? ((long)end - (long)first) / IntPtr.Size : 0;
     }
 
     private nint ChildAt(nint element, int index)
