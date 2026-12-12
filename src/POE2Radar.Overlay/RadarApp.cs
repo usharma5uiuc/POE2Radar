@@ -2591,8 +2591,8 @@ public sealed partial class RadarApp : IDisposable
         var loadedGrids = nodes.Select(n => n.Grid).ToHashSet();
         return new
         {
-            located = d.Located,
-            note = d.Note,
+            located = d.Located,   // the map-type CATALOG only (scan disabled on 1.0); nodes below read independently
+            note = nodes.Count > 0 && !d.Located ? $"Atlas nodes live ({nodes.Count}); map-type catalog scan is disabled on 1.0 (not needed)." : d.Note,
             catalogAddr = $"0x{d.CatalogAddr:X}",
             catalogCount = d.CatalogCount,
             regionCount = d.Region.Count,
