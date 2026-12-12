@@ -203,7 +203,7 @@ public static class Poe2
         public const int HoleCount   = 0x38; // ✓ int N — the authoritative recipe hole count ("slots")
         public const int AnchorPos   = 0x3c; // ✓ int — anchor hole index (0-based)
         public const int ListenerSub = 0xA0; // ✓ listener node ptr = station + 0xA0 (2026-06-25 patch shifted +0x08, was 0x98; re-validated live: N=4 Tidal @ hole 3)
-        public const int RuneStride  = 0x68; // ✓ Expedition2Runes row stride (anchorIdx = (rowPtr-base)/stride). 2026-06-25 patch: 0x6c→0x68 (re-validated: delta 0x5B0/0x68 = 14 = Tidal)
+        public const int RuneStride  = 0x7C; // 1.0 (2026-12-11: Momentum→Rebirth rows 0x554 apart = 11×0x7C); the overlay now decodes by the row's name ptr first. was 0x68; // ✓ Expedition2Runes row stride (anchorIdx = (rowPtr-base)/stride). 2026-06-25 patch: 0x6c→0x68 (re-validated: delta 0x5B0/0x68 = 14 = Tidal)
         public const int RuneCount   = 34;   // ✓ Expedition2Runes rows 0..33
     }
 

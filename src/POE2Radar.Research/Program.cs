@@ -3958,6 +3958,21 @@ static int RunMonolith(ProcessHandle process, MemoryReader reader)
             : m.AnchorIdx >= 0 ? $"anchor={catalog.RuneName(m.AnchorIdx)} (idx {m.AnchorIdx}) @ hole {m.AnchorPos + 1}"
             : "anchor decode FAILED";
         Console.WriteLine($"   ✓ N={m.HoleCount} holes   {kind}   collected={m.Collected}");
+        if (m.AnchorIdx < 0 && !m.IsUnique && HasFlag(Environment.GetCommandLineArgs(), "--anchor-dump"))
+        {
+            var st = live.MonolithStation(device);
+            var row = reader.ReadPointer(st + Poe2.RuneStation.AnchorRef);
+            Console.WriteLine($"   station 0x{st:X}  anchorRow 0x{row:X}  pos={m.AnchorPos}");
+            for (var k = 0; k < 0x70; k += 8)
+            {
+                var q = reader.ReadPointer(row + k);
+                var txt = q == 0 ? "" : reader.ReadStringUtf16(q, 40);
+                var raw = reader.ReadStringUtf16(row + k, 20);
+                Console.WriteLine($"     row+0x{k:X2} = 0x{q:X}  *str='{txt}'  inline='{raw}'");
+            }
+            var holder = reader.ReadPointer(st + Poe2.RuneStation.AnchorHolder);
+            Console.WriteLine($"   holder 0x{holder:X}  holder+0x28 0x{reader.ReadPointer(holder + 0x28):X}");
+        }
 
         var offers = catalog.Offers(m.AnchorIdx, m.AnchorPos, m.HoleCount, m.IsUnique, areaLevel);
         Console.WriteLine($"   offers {offers.Count} recipe(s):");

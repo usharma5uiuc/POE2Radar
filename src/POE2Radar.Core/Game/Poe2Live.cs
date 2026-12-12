@@ -531,19 +531,16 @@ public sealed class Poe2Live
 
     /// <summary>Resolve a monolith device's hole count + anchor rune. Stateless per call (no caching — the
     /// station ptr is stable per area but cheap to re-walk, and the caller throttles at world rate).</summary>
-    public MonolithState ReadMonolith(nint device)
+    /// <summary>The RuneStation behind a monolith device (0 if not resolved): device → StateMachine →
+    /// listener vec → <c>*(node) − ListenerSub</c>, confirmed by its Owner pointing back at the device.</summary>
+    public nint MonolithStation(nint device)
     {
-        var (_, collected) = ReadIcon(device);
-        var fail = new MonolithState(false, 0, -1, -1, false, collected);
-
         var sm = ResolveComponent(device, "StateMachine");
-        if (sm == 0) return fail;
+        if (sm == 0) return 0;
         var first = Ptr(sm + Poe2.StateMachine.ListenerVec);
-        if (first == 0 || !_reader.TryReadStruct<nint>(sm + Poe2.StateMachine.ListenerVec + 8, out var last)) return fail;
+        if (first == 0 || !_reader.TryReadStruct<nint>(sm + Poe2.StateMachine.ListenerVec + 8, out var last)) return 0;
         var n = ((long)last - first) / 8;
-        if (n is <= 0 or > 256) return fail;
-
-        nint station = 0;
+        if (n is <= 0 or > 256) return 0;
         for (long i = 0; i < n; i++)
         {
             var node = Ptr(first + (nint)(i * 8));
@@ -551,8 +548,16 @@ public sealed class Poe2Live
             var sub = Ptr(node);                                   // = station + ListenerSub
             if (sub == 0) continue;
             var cand = sub - Poe2.RuneStation.ListenerSub;
-            if (Ptr(cand + Poe2.RuneStation.Owner) == device) { station = cand; break; }
+            if (Ptr(cand + Poe2.RuneStation.Owner) == device) return cand;
         }
+        return 0;
+    }
+
+    public MonolithState ReadMonolith(nint device)
+    {
+        var (_, collected) = ReadIcon(device);
+        var fail = new MonolithState(false, 0, -1, -1, false, collected);
+        var station = MonolithStation(device);
         if (station == 0) return fail;
 
         if (!_reader.TryReadStruct<int>(station + Poe2.RuneStation.HoleCount, out var holes) || holes is <= 0 or > 16)
@@ -562,7 +567,13 @@ public sealed class Poe2Live
         var rowPtr = Ptr(station + Poe2.RuneStation.AnchorRef);
         if (rowPtr == 0) return new MonolithState(true, holes, -1, -1, true, collected); // anchor-less → "unique"
 
-        // anchor rune index = (rowPtr − tableBase)/RuneStride; tableBase is per-area (deref holder+0x28).
+        // 1.0: the Expedition2Runes row's first field → its UTF-16 name ("Momentum"); match it to the catalog.
+        // Robust to the row stride/table base drifting (1.0 changed the stride 0x68→0x7C). ✓ live 2026-12-11.
+        var nameP = Ptr(rowPtr);
+        var byName = nameP == 0 ? -1 : RuneMonolithCatalog.Instance.RuneIndex(_reader.ReadStringUtf16(nameP, 32).Trim());
+        if (byName >= 0) return new MonolithState(true, holes, byName, pos, false, collected);
+
+        // Fallback: anchor rune index = (rowPtr − tableBase)/RuneStride; tableBase is per-area (deref holder+0x28).
         var holder = Ptr(station + Poe2.RuneStation.AnchorHolder);
         var p1 = Ptr(holder + 0x28);
         if (p1 == 0 || !_reader.TryReadStruct<long>(p1, out var tableBase) || tableBase == 0)

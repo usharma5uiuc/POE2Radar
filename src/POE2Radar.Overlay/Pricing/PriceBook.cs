@@ -246,18 +246,18 @@ public sealed class PriceBook
 
             // Rates default to "not yet known"; the first overview response that carries core.rates sets
             // them, and ApplyRates fixes ExPerDivine/ExPerChaos for the rest of the fetch + conversions.
-            double exPerDivine = 0;
+            double exPerPrimary = 0;
 
             foreach (var type in ExchangeTypes)
-                await FetchExchangeAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
+                await FetchExchangeAsync(lg, type, byArt, byName, () => exPerPrimary, r => exPerPrimary = r).ConfigureAwait(false);
             foreach (var type in UniqueTypes)
-                await FetchUniquesAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
+                await FetchUniquesAsync(lg, type, byArt, byName, () => exPerPrimary, r => exPerPrimary = r).ConfigureAwait(false);
             foreach (var type in _extraTypes)
             {
                 if (type.StartsWith("Unique", StringComparison.OrdinalIgnoreCase))
-                    await FetchUniquesAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
+                    await FetchUniquesAsync(lg, type, byArt, byName, () => exPerPrimary, r => exPerPrimary = r).ConfigureAwait(false);
                 else
-                    await FetchExchangeAsync(lg, type, byArt, byName, () => exPerDivine, r => exPerDivine = r).ConfigureAwait(false);
+                    await FetchExchangeAsync(lg, type, byArt, byName, () => exPerPrimary, r => exPerPrimary = r).ConfigureAwait(false);
             }
 
             if (byArt.Count == 0 && byName.Count == 0) { FetchFailed($"no prices for '{league}' yet", league); return; }
@@ -317,17 +317,20 @@ public sealed class PriceBook
         return (hc ? "HC " : "") + string.Join(' ', parts);
     }
 
-    // Convert poe.ninja core.rates → our Exalted-per-Divine / Exalted-per-Chaos. rates are "units per
-    // Divine": exalted = ex/div directly; chaos = chaos/div, so ex/chaos = (ex/div)/(chaos/div).
-    private void ApplyRates(NinjaCore? core)
+    // Convert poe.ninja core → Exalted per PRIMARY unit (what every line's primaryValue is in), and set
+    // ExPerDivine / ExPerChaos. rates are "units per 1 primary". The primary changed from divine (0.x leagues)
+    // to exalted in 1.0 (2026-12-11: primary "exalted", rates {divine 0.034, chaos 0.561}); assuming divine
+    // multiplied every 1.0 price by a stale ex/div (a Divine read as 50k ex). Returns 0 if not derivable.
+    private double ApplyRates(NinjaCore? core)
     {
-        if (core?.Rates == null) return;
-        if (core.Rates.TryGetValue("exalted", out var exPerDiv) && exPerDiv > 0)
-        {
-            ExPerDivine = exPerDiv;
-            if (core.Rates.TryGetValue("chaos", out var chaosPerDiv) && chaosPerDiv > 0)
-                ExPerChaos = exPerDiv / chaosPerDiv;
-        }
+        if (core?.Rates == null) return 0;
+        var primary = string.IsNullOrEmpty(core.Primary) ? "divine" : core.Primary;
+        double Per(string id) => id == primary ? 1 : core.Rates.TryGetValue(id, out var v) && v > 0 ? v : 0;
+        var exPerPrimary = primary == "exalted" ? 1 : Per("exalted");   // ex units per 1 primary
+        if (exPerPrimary <= 0) return 0;
+        if (Per("divine") is var d && d > 0) ExPerDivine = exPerPrimary / d;
+        if (Per("chaos") is var c && c > 0) ExPerChaos = exPerPrimary / c;
+        return exPerPrimary;
     }
 
     private async Task FetchExchangeAsync(string leagueEscaped, string type,
@@ -339,7 +342,7 @@ public sealed class PriceBook
             var url = $"{NinjaExchange}?league={leagueEscaped}&type={type}";
             var data = JsonSerializer.Deserialize<NinjaOverview>(await Http.GetStringAsync(url).ConfigureAwait(false), Json);
             if (data?.Lines == null) return;
-            if (getRate() <= 0) { ApplyRates(data.Core); setRate(ExPerDivine); }
+            if (getRate() <= 0) setRate(ApplyRates(data.Core));   // rate = Exalted per primary unit
             var rate = getRate();
             if (rate <= 0) return; // can't price without a rate
 
@@ -375,7 +378,7 @@ public sealed class PriceBook
             var url = $"{NinjaStashItem}?league={leagueEscaped}&type={type}";
             var data = JsonSerializer.Deserialize<NinjaOverview>(await Http.GetStringAsync(url).ConfigureAwait(false), Json);
             if (data?.Lines == null) return;
-            if (getRate() <= 0) { ApplyRates(data.Core); setRate(ExPerDivine); }
+            if (getRate() <= 0) setRate(ApplyRates(data.Core));   // rate = Exalted per primary unit
             var rate = getRate();
             if (rate <= 0) return;
 
@@ -533,7 +536,7 @@ public sealed class PriceBook
     }
     private sealed class NinjaCore
     {
-        public Dictionary<string, double>? Rates { get; set; }   // "units per Divine": exalted, chaos
+        public Dictionary<string, double>? Rates { get; set; }   // "units per 1 primary": divine, chaos (exalted when primary is divine)
         public string? Primary { get; set; }
         public string? Secondary { get; set; }
     }
@@ -550,7 +553,7 @@ public sealed class PriceBook
         public JsonElement Id { get; set; }
         public string? Name { get; set; }            // uniques: display name
         public string? Icon { get; set; }            // uniques: absolute art url
-        public double PrimaryValue { get; set; }     // value in Divine Orbs (× rates.exalted → Exalted)
+        public double PrimaryValue { get; set; }     // value in core.primary units (exalted in 1.0, divine before)
         public double? VolumePrimaryValue { get; set; } // exchange: trade volume (confidence)
         public int? ListingCount { get; set; }       // uniques: listing count (confidence)
     }

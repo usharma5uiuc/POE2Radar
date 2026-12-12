@@ -38,6 +38,13 @@ public sealed class RuneMonolithCatalog
     /// <summary>The display name of a rune by its Expedition2Runes row index (e.g. 12 → "Cyclonic").</summary>
     public string RuneName(int idx) => _runeNames.TryGetValue(idx, out var n) ? n : $"#{idx}";
 
+    /// <summary>Expedition2Runes row index for a rune display name ("Momentum" → 4), or -1.</summary>
+    public int RuneIndex(string name)
+    {
+        foreach (var (i, n) in _runeNames) if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
+    }
+
     /// <summary>One offered reward: its display name (for pricing via PriceBook.TryByName), reward stack
     /// count, recipe size, and the rune pattern (for tooltips). <paramref name="Name"/> is empty for the
     /// rare reward-less "description" recipes (e.g. dungeon keys) — those carry <paramref name="Description"/>.</summary>
