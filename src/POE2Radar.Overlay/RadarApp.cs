@@ -2549,8 +2549,10 @@ public sealed partial class RadarApp : IDisposable
     /// + caches, so the first call after entering the atlas may take a moment; called on the API thread.</summary>
     private object AtlasJson()
     {
-        // Anchor the scan to the live game-heap slab (the catalog shares the arena with AreaInstance).
-        var d = _atlas.Read(_lastAreaInstance);
+        // No anchor = never start the catalog slab scan. On 1.0 it brute-forced ~1 TB (~120k failed reads/s for
+        // minutes), "found" a bogus 16-entry catalog, and nothing consumes the catalog (nodes carry their own
+        // map names). ponytail: re-anchor (_lastAreaInstance) only once the 1.0 catalog layout is re-found.
+        var d = _atlas.Read();
         // Live node graph (atlas nodes are UiElements) — summary + the locally-visible highlight set.
         var nodes = _inGameStateForApi != 0 ? _atlas.ReadNodes(_inGameStateForApi) : new List<Poe2Atlas.AtlasNodeLive>();
         var vis = nodes.Where(n => n.Visible).ToList();
