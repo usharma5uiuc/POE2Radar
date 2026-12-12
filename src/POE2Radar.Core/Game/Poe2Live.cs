@@ -268,7 +268,15 @@ public sealed class Poe2Live
     }
 
     /// <summary>Player grid position (from the Render component's world position ÷ grid ratio).</summary>
-    public System.Numerics.Vector2? PlayerGrid(nint localPlayer) => EntityGrid(localPlayer);
+    public System.Numerics.Vector2? PlayerGrid(nint localPlayer)
+    {
+        // A checkpoint respawn can rebuild the player's components at the same entity address; the per-area
+        // cache would then keep reading the corpse's freed Render (stale position, map drawn around the death
+        // spot). Re-resolve the player's Render once a second: a few reads, nothing per frame.
+        if (Environment.TickCount64 >= _plRenderAt) { _plRenderAt = Environment.TickCount64 + 1000; _renderAddr.Remove(localPlayer); }
+        return EntityGrid(localPlayer);
+    }
+    private long _plRenderAt, _plLifeAt;
 
     /// <summary>Player world position (the Render component's CurrentWorldPosition, incl. Z). RENDER-RATE
     /// safe — resolves + caches the player's Render component on demand (same path as <see cref="PlayerGrid"/>),
@@ -386,7 +394,8 @@ public sealed class Poe2Live
     /// </summary>
     public Vitals? PlayerVitals(nint localPlayer)
     {
-        if (localPlayer != _plLifeFor) { _plLifeFor = localPlayer; _plLife = ResolveComponent(localPlayer, "Life"); }
+        if (localPlayer != _plLifeFor || Environment.TickCount64 >= _plLifeAt)   // re-resolve 1/s (respawn, see PlayerGrid)
+        { _plLifeFor = localPlayer; _plLifeAt = Environment.TickCount64 + 1000; _plLife = ResolveComponent(localPlayer, "Life"); }
         if (_plLife == 0) return null;
         EnsureVitalOffsets(_plLife);
         if (!_reader.TryReadStruct<VitalStruct>(_plLife + _healthOff, out var hp) || hp.Max <= 0) return null;
