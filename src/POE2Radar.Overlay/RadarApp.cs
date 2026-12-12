@@ -1137,7 +1137,7 @@ public sealed partial class RadarApp : IDisposable
             foreach (var o in offers)
             {
                 var ex = o.Name.Length > 0 && _priceBook.TryByName(o.Name) is { } pr ? pr.Exalted * Math.Max(1, o.Count) : 0;
-                rewards.Add(new MonolithReward(o.Name.Length > 0 ? o.Name : o.Description, o.Count, ex, o.Size, o.Runes));
+                rewards.Add(new MonolithReward(o.Name.Length > 0 ? o.Name : StripMarkup(o.Description), o.Count, ex, o.Size, o.Runes));
                 if (ex > best) { best = ex; bestName = o.Name; }
             }
             // Whole-structure value gate: below the floor, surface nothing (no icon/panel) — and, because
@@ -1152,6 +1152,10 @@ public sealed partial class RadarApp : IDisposable
         }
         _monoRender = new MonolithRender(areaHash, markers);
     }
+
+    // GGG description markup → plain text: "[Rarity|Unique] Bow" → "Unique Bow", "[Spear]" → "Spear".
+    private static string StripMarkup(string s) =>
+        System.Text.RegularExpressions.Regex.Replace(s ?? "", @"\[(?:[^\]|]*\|)?([^\]]*)\]", "$1").Trim();
 
     /// <summary>Value tier for a monolith's best reward (packed 0xAARRGGBB): green at/above the threshold,
     /// yellow from 0.6×, neutral white below (or when nothing priced). Mirrors the ground-item tiers.</summary>

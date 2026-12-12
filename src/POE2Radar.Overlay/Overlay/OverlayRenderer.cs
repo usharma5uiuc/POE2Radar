@@ -802,9 +802,18 @@ public sealed class OverlayRenderer : IDisposable
             rt.DrawEllipse(new Ellipse(p, 9f, 9f), _bStyle, 2.4f);          // value-coloured ring
             rt.DrawText(m.Holes.ToString(), _tf!,                           // N badge (white) inside the ring
                 new Rect(p.X - 4f, p.Y - 8f, p.X + 10f, p.Y + 8f), _bText!, DrawTextOptions.Clip);
-            var label = m.BestEx > 0 ? $"{m.BestEx:F0}ex · {m.BestName}" : $"{m.AnchorName} {m.Holes}h";
+            var label = MonolithLabel(m);   // rewards, not runes (user 2026-12-11)
             rt.DrawText(label, _tf!, new Rect(p.X + 13f, p.Y - 8f, p.X + 340f, p.Y + 9f), _bStyle, DrawTextOptions.Clip);
         }
+    }
+
+    // Best priced reward with its value; else the top (unpriced) reward by name, plus how many more.
+    private static string MonolithLabel(MonolithMarker m)
+    {
+        if (m.BestEx > 0) return $"{m.BestEx:F0}ex · {m.BestName}";
+        if (m.Rewards.Count == 0) return $"{m.Holes}h";
+        var more = m.Rewards.Count > 1 ? $" +{m.Rewards.Count - 1}" : "";
+        return m.Rewards[0].Name + more;
     }
 
     /// <summary>The nearby-monolith reward panel: a screen-space list (top-right) of the area's monoliths
@@ -837,7 +846,7 @@ public sealed class OverlayRenderer : IDisposable
         float h = pad * 2f + titleH;
         foreach (var m in list)
         {
-            var rows = 0; foreach (var r in m.Rewards) if (r.Ex > 0 && rows < 3) rows++;
+            var rows = Math.Min(3, m.Rewards.Count);
             h += headH + lineH * rows;
         }
         rt.FillRectangle(new Vortice.RawRectF(x, y, x + w, y + h), _bPanel!);
@@ -849,14 +858,16 @@ public sealed class OverlayRenderer : IDisposable
         foreach (var m in list)
         {
             _bStyle!.Color = ColorFromU(m.Color);
-            var hdr = m.BestEx > 0 ? $"{m.BestEx:F0}ex · {m.AnchorName} {m.Holes}h" : $"{m.AnchorName} {m.Holes}h";
+            var hdr = $"{MonolithLabel(m)}  ({m.Holes}h)";
             rt.DrawText(hdr, _tf!, new Rect(x + pad, cy, x + w - pad, cy + headH), _bStyle, DrawTextOptions.Clip);
             cy += headH;
             var shown = 0;
-            foreach (var r in m.Rewards)
+            foreach (var r in m.Rewards)   // sorted by value, unpriced last
             {
-                if (r.Ex <= 0 || shown >= 3) continue;
-                rt.DrawText($"  {r.Ex,4:F0}  {r.Name}", _tf!, new Rect(x + pad, cy, x + w - pad, cy + lineH), _bText!, DrawTextOptions.Clip);
+                if (shown >= 3) break;
+                var val = r.Ex > 0 ? $"{r.Ex,4:F0}" : "   -";
+                var cnt = r.Count > 1 ? $"{r.Count}x " : "";
+                rt.DrawText($"  {val}  {cnt}{r.Name}", _tf!, new Rect(x + pad, cy, x + w - pad, cy + lineH), _bText!, DrawTextOptions.Clip);
                 cy += lineH; shown++;
             }
         }
