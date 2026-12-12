@@ -22,6 +22,9 @@ public sealed class HideoutMemory
 
     private sealed class Book
     {
+        // 2 = anchors learned only from a robust fit on a still view. Older books were poisoned by a feedback loop
+        // (a bad fit seeded bad anchors, which skewed the next fit; seen at ±3e6 vs a real ±3e3), so they are wiped.
+        public int Format { get; set; }
         public Dictionary<string, float[]> Anchors { get; set; } = new();   // "gx,gy" -> [cx, cy]
         public List<Entry> Hideouts { get; set; } = new();
     }
@@ -39,6 +42,9 @@ public sealed class HideoutMemory
     private readonly Dictionary<(int, int), Entry> _hideouts = new();
     private readonly Dictionary<(int, int), DateTime> _emptySince = new();
     private (float S, float Tx, float Ty)? _fit;
+    private readonly Dictionary<(int, int), (float X, float Y)> _lastRel = new();   // last pass's relPos, for the still-view test
+    private const int BookFormat = 2;
+    private const int MinInliers = 6;
     private bool _dirty;
     private DateTime _lastSave = DateTime.MinValue;
 
@@ -64,8 +70,10 @@ public sealed class HideoutMemory
         {
             if (key == _key) return;
             _key = key;
-            if (!_all.TryGetValue(key, out var b)) _all[key] = b = new Book();
+            if (!_all.TryGetValue(key, out var b)) _all[key] = b = new Book { Format = BookFormat };
+            if (b.Format < BookFormat) { b.Anchors.Clear(); b.Hideouts.Clear(); b.Format = BookFormat; _dirty = true; }
             _book = b;
+            _lastRel.Clear();
             _anchors.Clear(); _hideouts.Clear(); _emptySince.Clear(); _fit = null;
             foreach (var (k, v) in b.Anchors)
                 if (ParseGrid(k) is { } g && v.Length == 2) _anchors[g] = (v[0], v[1]);
@@ -94,35 +102,42 @@ public sealed class HideoutMemory
         if (nodes.Count == 0) return;
         lock (_lock)
         {
+            // Inset from the edges: culled (off-screen) nodes carry stale relPos, so only clearly on-screen ones count.
+            const float Inset = 60f;
             bool OnScreen(in Poe2Atlas.AtlasNodeLive n)
             {
                 float sx = n.X * pscale, sy = n.Y * pscale;
-                return float.IsFinite(sx) && float.IsFinite(sy) && sx >= 0 && sy >= 0 && sx <= winW && sy <= winH;
+                return float.IsFinite(sx) && float.IsFinite(sy) && sx >= Inset && sy >= Inset && sx <= winW - Inset && sy <= winH - Inset;
             }
 
-            // Fit over loaded nodes with anchors; prefer on-screen ones (clean relPos), else all known.
+            // Still view: on-screen nodes didn't move since the last pass. Mid-pan/zoom reads are torn across nodes,
+            // so anchors are learned only on a still view (a torn read seeding anchors started the old poison loop).
+            var moved = new List<float>();
+            foreach (var n in nodes)
+                if (OnScreen(n) && _lastRel.TryGetValue(n.Grid, out var p)) moved.Add(Math.Abs(n.X - p.X) + Math.Abs(n.Y - p.Y));
+            moved.Sort();
+            var still = moved.Count >= MinInliers && moved[moved.Count / 2] < 0.5f;
+            _lastRel.Clear();
+            foreach (var n in nodes) _lastRel[n.Grid] = (n.X, n.Y);
+
+            // Fit only over on-screen nodes with anchors; robust (RANSAC) so a few bad anchors can't drag it.
             var pairs = new List<(float cx, float cy, float rx, float ry)>();
             foreach (var n in nodes)
                 if (OnScreen(n) && _anchors.TryGetValue(n.Grid, out var a)) pairs.Add((a.X, a.Y, n.X, n.Y));
-            if (pairs.Count < 3)
-            {
-                pairs.Clear();
-                foreach (var n in nodes)
-                    if (float.IsFinite(n.X) && float.IsFinite(n.Y) && _anchors.TryGetValue(n.Grid, out var a)) pairs.Add((a.X, a.Y, n.X, n.Y));
-            }
 
             if (_anchors.Count == 0)
-                _fit = (1f, 0f, 0f);   // first read: the canonical frame IS this view
-            else if (Fit(pairs, out var s, out var tx, out var ty, out var inliers) && inliers >= 3)
+                _fit = still ? (1f, 0f, 0f) : null;   // first still read: the canonical frame IS this view
+            else if (Fit(pairs, out var s, out var tx, out var ty, out var inliers)
+                     && inliers >= MinInliers && inliers * 10 >= pairs.Count * 7 && s is > 0.2f and < 5f)
                 _fit = (s, tx, ty);
             else
-                _fit = null;            // no overlap with anything known: can't place or learn this pass
+                _fit = null;            // too little agreement with known anchors: don't place or learn this pass
 
             if (_fit is not { } f) return;
 
             foreach (var n in nodes)
             {
-                if (OnScreen(n) && !_anchors.ContainsKey(n.Grid))
+                if (still && OnScreen(n) && !_anchors.ContainsKey(n.Grid))
                 {
                     _anchors[n.Grid] = ((n.X - f.Tx) / f.S, (n.Y - f.Ty) / f.S);
                     _dirty = true;
@@ -143,7 +158,8 @@ public sealed class HideoutMemory
                     continue;
                 }
                 _emptySince.Remove(n.Grid);
-                var c = _anchors.TryGetValue(n.Grid, out var an) ? an : ((n.X - f.Tx) / f.S, (n.Y - f.Ty) / f.S);
+                if (!_anchors.TryGetValue(n.Grid, out var c) && !known) continue;   // place once it has an anchor
+                if (!_anchors.ContainsKey(n.Grid)) c = (_hideouts[n.Grid].CX, _hideouts[n.Grid].CY);
                 var prev = known ? _hideouts[n.Grid] : null;
                 var e = new Entry(n.GridX, n.GridY, n.HideoutOwner, n.HideoutReward, n.HideoutRewardId,
                     n.MapName.Length > 0 ? n.MapName : prev?.Map ?? "", c.Item1, c.Item2, now);
@@ -210,22 +226,36 @@ public sealed class HideoutMemory
         return p.Length == 2 && int.TryParse(p[0], out var x) && int.TryParse(p[1], out var y) ? (x, y) : null;
     }
 
-    /// <summary>Least-squares r = s*c + t (uniform scale + translate), then one refit without outliers
-    /// (residual over max(3x median, 1 unit)). False when degenerate (fewer than 3 points, no spread, s &lt;= 0).</summary>
-    public static bool Fit(IReadOnlyList<(float cx, float cy, float rx, float ry)> pts, out float s, out float tx, out float ty, out int inliers)
+    /// <summary>RANSAC r = s*c + t (uniform scale + translate): hypotheses from point pairs, keep the one most
+    /// points agree with (within <paramref name="tol"/> relPos units), least-squares refit on its inliers.
+    /// False when degenerate (fewer than 3 points, no spread, s &lt;= 0).</summary>
+    public static bool Fit(IReadOnlyList<(float cx, float cy, float rx, float ry)> pts, out float s, out float tx, out float ty, out int inliers, float tol = 4f)
     {
         s = 1; tx = ty = 0; inliers = 0;
-        if (!Solve(pts, out s, out tx, out ty)) return false;
-        float s0 = s, tx0 = tx, ty0 = ty;
-        var res = pts.Select(p => Math.Sqrt(Sq(s0 * p.cx + tx0 - p.rx) + Sq(s0 * p.cy + ty0 - p.ry))).ToArray();
-        var med = res.OrderBy(r => r).ElementAt(res.Length / 2);
-        var cut = Math.Max(3 * med, 1.0);
-        var keep = pts.Where((_, i) => res[i] <= cut).ToList();
-        inliers = keep.Count;
-        if (keep.Count < pts.Count && !Solve(keep, out s, out tx, out ty)) return false;
+        if (pts.Count < 3) return false;
+        var rng = new Random(12345);
+        int best = 0; float bs = 1, btx = 0, bty = 0;
+        for (var k = 0; k < 300; k++)
+        {
+            var a = pts[rng.Next(pts.Count)]; var b = pts[rng.Next(pts.Count)];
+            float dcx = b.cx - a.cx, dcy = b.cy - a.cy, den = dcx * dcx + dcy * dcy;
+            if (den < 1e-6f) continue;
+            var hs = (dcx * (b.rx - a.rx) + dcy * (b.ry - a.ry)) / den;
+            if (!(hs > 0) || !float.IsFinite(hs)) continue;
+            float htx = a.rx - hs * a.cx, hty = a.ry - hs * a.cy;
+            var cnt = Count(pts, hs, htx, hty, tol);
+            if (cnt > best) { best = cnt; bs = hs; btx = htx; bty = hty; }
+        }
+        if (best < 3) return false;
+        var keep = pts.Where(p => Resid(p, bs, btx, bty) < tol).ToList();
+        if (!Solve(keep, out s, out tx, out ty)) return false;
+        inliers = Count(pts, s, tx, ty, tol);
         return s > 0;
 
-        static double Sq(double v) => v * v;
+        static float Resid((float cx, float cy, float rx, float ry) p, float s, float tx, float ty)
+            => MathF.Abs(s * p.cx + tx - p.rx) + MathF.Abs(s * p.cy + ty - p.ry);
+        static int Count(IReadOnlyList<(float cx, float cy, float rx, float ry)> pts, float s, float tx, float ty, float tol)
+        { var n = 0; foreach (var p in pts) if (Resid(p, s, tx, ty) < tol) n++; return n; }
     }
 
     private static bool Solve(IReadOnlyList<(float cx, float cy, float rx, float ry)> pts, out float s, out float tx, out float ty)
@@ -264,6 +294,12 @@ public sealed class HideoutMemory
         // A hideout far away (unloaded) lands where the true transform puts it.
         float fx = 5000, fy = -3000;
         Check(Math.Abs(s * fx + tx - (S * fx + Tx)) < 2 && Math.Abs(s * fy + ty - (S * fy + Ty)) < 2, "far placement off");
+        // 40% poisoned anchors (the old feedback loop's leftovers) must not drag the fit.
+        var grid = Enumerable.Range(0, 30).Select(i => (x: (float)(i % 6) * 120, y: (float)(i / 6) * 110)).ToList();
+        var poisoned = grid.Select((c, i) => i % 5 < 2 ? (c.x * 300 - 9e5f, c.y * 250 + 4e5f, S * c.x + Tx, S * c.y + Ty)
+                                                         : (c.x, c.y, S * c.x + Tx, S * c.y + Ty)).ToList();
+        Check(Fit(poisoned, out s, out tx, out ty, out inl) && inl == 18, $"poisoned fit (inliers {inl})");
+        Check(Math.Abs(s - S) < 1e-3 && Math.Abs(tx - Tx) < 0.05, $"poisoned fit off: s={s} tx={tx}");
         Check(!Fit(pts.Take(2).ToList(), out _, out _, out _, out _), "2 points must not fit");
         Check(!Fit(Enumerable.Repeat((1f, 1f, 2f, 2f), 5).ToList(), out _, out _, out _, out _), "no spread must not fit");
         Console.WriteLine("HideoutMemory.SelfTest: OK");
