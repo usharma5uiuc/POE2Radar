@@ -711,7 +711,9 @@ public sealed partial class RadarApp : IDisposable
                 if (_gameHwnd == 0) _gameHwnd = OverlayNative.FindWindowForProcess(_process.ProcessId);
                 if (_gameHwnd != 0) _window.TrackGameWindow(_gameHwnd);
                 if (!_window.PumpMessages()) break;
-                Tick();
+                // Guarded like WorldLoop: one bad frame (stale atlas/UI data mid open/close) must not kill the overlay.
+                try { Tick(); }
+                catch (Exception ex) { LogRenderError(ex); }
 
                 // Effective render FPS over a rolling ~500 ms window (actual loop iterations/sec, after
                 // pacing) — exposed via /state so we can verify we're truly hitting FpsCap, not just asking.
@@ -770,6 +772,16 @@ public sealed partial class RadarApp : IDisposable
         }
     }
 
+    private long _renderErrAt;
+    private void LogRenderError(Exception ex)
+    {
+        var now = Environment.TickCount64;
+        if (now - _renderErrAt < 5000) return;   // at most one line per 5 s; a persistent fault would flood the log
+        _renderErrAt = now;
+        var site = string.Join(" < ", (ex.StackTrace ?? "").Split((char)10).Take(3).Select(l => l.Trim().Replace("at ", "")));
+        Console.Error.WriteLine($"Render tick error: {ex.GetType().Name}: {ex.Message} @ {site}");
+    }
+
     /// <summary>The background world loop (~<see cref="WorldHz"/> Hz, adaptive): resolve the chain on its
     /// own reader stack and run <see cref="WorldTick"/>, then sleep the remainder of the frame budget. All
     /// heavy reads live here so the render thread is never blocked. Never throws out (a read failure mid
@@ -788,7 +800,7 @@ public sealed partial class RadarApp : IDisposable
                 else
                     PublishEmptyWorld();
             }
-            catch (Exception ex) { Console.Error.WriteLine($"World tick error: {ex.Message}"); }
+            catch (Exception ex) { Console.Error.WriteLine($"World tick error: {ex.GetType().Name}: {ex.Message} @ {string.Join(" < ", (ex.StackTrace ?? "").Split((char)10).Take(3).Select(l => l.Trim().Replace("at ", "")))}"); }
             _worldMs = (float)sw.Elapsed.TotalMilliseconds;
             Thread.Sleep(Math.Max(1, budgetMs - (int)sw.ElapsedMilliseconds));
         }
