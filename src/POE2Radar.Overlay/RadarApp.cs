@@ -150,6 +150,9 @@ public sealed partial class RadarApp : IDisposable
     private (int X, int Y)? _atlasStartGrid;
     private (int X, int Y)? _atlasGoalGrid;
     private DateTime _atlasGoodAt = DateTime.MinValue; // last tick we read nodes — debounces transient misses (world)
+    // Every resolved atlas node seen this session (the game only builds elements near the view), per league+character.
+    private readonly Dictionary<(int, int), Poe2Atlas.AtlasNodeLive> _nodeMem = new();
+    private string _nodeMemKey = "";
     private long _lastAtlasSig;          // view+inputs signature — when unchanged, marks/route stay frozen (no arrow jitter)
     private bool _builtAtlasOnce;        // marks built at least once this atlas session (world)
     // Live atlas zoom (= canvas/node scale @ +0x130; 0.85 max-out … larger zoomed in). relPos is read
@@ -2843,7 +2846,15 @@ public sealed partial class RadarApp : IDisposable
         // frozen → no jitter. Rebuild only when the view pans/zooms or an input changes. (Stay live until tag
         // resolution finishes so all default highlights get seeded first.)
         float pscale = (_window.Height > 0 ? _window.Height / 1600f : 0.675f) * (_atlasZoom > 0.01f ? _atlasZoom : 0.85f);
-        if (_settings.HideoutMemory) _hideoutMem.Update(nodes, pscale, _window.Width, _window.Height, DateTime.UtcNow);
+        if (_settings.HideoutMemory)
+        {
+            _hideoutMem.Update(nodes, pscale, _window.Width, _window.Height, DateTime.UtcNow);
+            if (_nodeMemKey != _hideoutMem.Key) { _nodeMem.Clear(); _nodeMemKey = _hideoutMem.Key; }
+            // Hideouts stay with _hideoutMem (it tracks owner/reward churn); everything else is remembered here.
+            foreach (var n in nodes)
+                if (n.MapName.Length > 0 && n.HideoutOwner.Length == 0 && n.HideoutReward.Length == 0) _nodeMem[n.Grid] = n;
+                else if (n.HideoutOwner.Length > 0 || n.HideoutReward.Length > 0) _nodeMem.Remove(n.Grid);
+        }
         double cxSum = 0, cySum = 0; int onCount = 0; float vw = _window.Width, vh = _window.Height; const float vm = 80f;
         foreach (var n in nodes)
         {
@@ -2918,7 +2929,17 @@ public sealed partial class RadarApp : IDisposable
         var gridColor = new Dictionary<(int, int), string?>();
         var priorityGrids = new HashSet<(int, int)>();   // hideout rewards: exempt from the route cap
         foreach (var n in nodes) gridToPoint[n.Grid] = new AtlasPoint(n.Element, n.X, n.Y);
-        foreach (var n in nodes)
+        // Remembered nodes whose region unloaded mark/arrow like live ones, placed by the anchor fit. Element 0 =
+        // baked position (their old element may be freed); no route, the edge graph only covers loaded nodes.
+        var markNodes = nodes;
+        if (_settings.HideoutMemory && _nodeMem.Count > 0)
+        {
+            markNodes = new List<Poe2Atlas.AtlasNodeLive>(nodes);
+            foreach (var (g, n) in _nodeMem)
+                if (!gridToPoint.ContainsKey(g) && _hideoutMem.TryPlace(g, out var rx, out var ry))
+                    markNodes.Add(n with { Element = 0, X = rx, Y = ry });
+        }
+        foreach (var n in markNodes)
         {
             var selected = sel.Contains(n.Element);
             var mTrack = Match(hlTrack, n);

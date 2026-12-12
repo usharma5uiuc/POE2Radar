@@ -169,6 +169,18 @@ public sealed class HideoutMemory
         return list;
     }
 
+    /// <summary>Place any grid with a known anchor in current relPos space by the last fit (false without one).</summary>
+    public bool TryPlace((int, int) grid, out float x, out float y)
+    {
+        x = y = 0;
+        lock (_lock)
+        {
+            if (_fit is not { } f || !_anchors.TryGetValue(grid, out var a)) return false;
+            x = f.S * a.X + f.Tx; y = f.S * a.Y + f.Ty;
+            return true;
+        }
+    }
+
     /// <summary>Every remembered hideout (loaded or not) for the current key.</summary>
     public List<Entry> All() { lock (_lock) return _hideouts.Values.ToList(); }
 
