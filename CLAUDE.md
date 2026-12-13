@@ -159,6 +159,14 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   `+0x08` → BuffDefinitions row (first qword → UTF-16 id, e.g. `stolen_sight`), TotalTime `+0x18` / TimeLeft `+0x1C`
   (float, +inf = permanent), Charges `+0x40` (ushort). Many buffs appear twice; `Poe2Live.PlayerBuffs` dedupes.
   Served at `/api/buffs`.
+- Expedition (1.0 logbook, seen live 2026-12-12): buried spots are `Metadata/MiscellaneousObjects/Expedition/ExpeditionMarker`;
+  chests revealed by blasts are `Metadata/Chests/LeaguesExpedition/Currency{1,2}Logbook` and
+  `Metadata/Chests/LeagueExpedition2/HiddenEncounterChestLogbook` (at remnant `Expedition2Encounter` spots); fuse chain =
+  `ExpeditionConnectorPole`/`ExpeditionExplosiveFuse`, placed charge = `ExpeditionExplosive`. MinimapIcon `+0x20` → MinimapIcons.dat
+  row (first qword → UTF-16 name: `RewardChestCurrency`, `RewardChestGeneric`, `ExpeditionDetonator`, `ExpeditionChest1..3` …);
+  it reads 0 once a marker is revealed. `RadarApp.Expedition.cs` plans the explosive chain (`Core/Game/ExpeditionPlanner.cs`,
+  beam search, in `--selftest`), draws it, serves `/api/expedition`, and logs `logs/expedition_scan.jsonl` (marker icon + raw
+  MinimapIcon bytes, then the chest that spawns) to pin which marker icon means the gold currency chest (`Expedition.GoldIcons`).
 - **Still TBD:** camera world→screen matrix (for world-space nameplates). (Area Name is solved — see
   AreaInfo `+0x08` above.)
 

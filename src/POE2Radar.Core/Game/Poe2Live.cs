@@ -556,6 +556,21 @@ public sealed class Poe2Live
         return (true, complete);
     }
 
+    /// <summary>The entity's map-icon name (MinimapIcons.dat id, e.g. "RewardChestCurrency") plus the component's
+    /// +0x10..+0x40 bytes as hex (logged by the expedition census to learn marker variants). Null name when the
+    /// entity has no icon or the icon row is cleared (a revealed expedition marker).</summary>
+    public (string? Name, string Raw) MinimapIconInfo(nint entity)
+    {
+        var icon = _iconAddr.TryGetValue(entity, out var a) ? a : ResolveComponent(entity, "MinimapIcon");
+        if (icon == 0) return (null, "");
+        var raw = new byte[0x30];
+        _reader.TryReadBytes(icon + 0x10, raw);
+        var row = Ptr(icon + Poe2.MinimapIcon.IconRow);
+        var namePtr = row == 0 ? 0 : Ptr(row);
+        var name = namePtr == 0 ? null : _reader.ReadStringUtf16(namePtr, 64);
+        return (string.IsNullOrEmpty(name) ? null : name, Convert.ToHexString(raw));
+    }
+
     /// <summary>The live state of a runeshape-monolith device (the persistent Expedition2Encounter POI
     /// entity), read off the device → StateMachine → RuneStation chain (see <see cref="Poe2.RuneStation"/>).
     /// <paramref name="Resolved"/> false means the station chain didn't resolve (e.g. transient read, or the

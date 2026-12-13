@@ -807,6 +807,37 @@ public sealed class OverlayRenderer : IDisposable
         }
     }
 
+    /// <summary>The expedition explosive plan: a line from the detonator through each spot in order, and at each spot a
+    /// rough blast ring (a grid circle projected to the map, so it reads as an ellipse) with its placement number.</summary>
+    private void DrawExpedition(ID2D1RenderTarget rt, RenderContext ctx, NumVec2 player, NumVec2 center, float scale)
+    {
+        if (ctx.Expedition is not { Spots.Count: > 0 } plan) return;
+        _bStyle!.Color = new Color4(1f, 0.82f, 0.2f, 0.95f);   // gold
+        var prev = Project(plan.Start, player, center, scale);
+        for (var i = 0; i < plan.Spots.Count; i++)
+        {
+            var g = plan.Spots[i];
+            var p = Project(g, player, center, scale);
+            rt.DrawLine(prev, p, _bStyle, 1.5f);
+            prev = p;
+            const int Seg = 28;
+            var last = Project(g + new NumVec2(plan.Radius, 0), player, center, scale);
+            for (var k = 1; k <= Seg; k++)
+            {
+                var a = k * MathF.Tau / Seg;
+                var q = Project(g + new NumVec2(MathF.Cos(a), MathF.Sin(a)) * plan.Radius, player, center, scale);
+                rt.DrawLine(last, q, _bStyle, 1.4f);
+                last = q;
+            }
+            rt.FillEllipse(new Ellipse(p, 8f, 8f), _bPanel!);
+            rt.DrawEllipse(new Ellipse(p, 8f, 8f), _bStyle, 2f);
+            var n = (i + 1).ToString(CultureInfo.InvariantCulture);
+            rt.DrawText(n, _tf!, new Rect(p.X - (n.Length > 1 ? 7f : 3.5f), p.Y - 8f, p.X + 10f, p.Y + 8f), _bText!, DrawTextOptions.Clip);
+        }
+        rt.DrawText($"{plan.Value:F0}ex  {plan.Covered}/{plan.Targets}", _tf!,
+            new Rect(prev.X + 12f, prev.Y - 8f, prev.X + 200f, prev.Y + 9f), _bStyle, DrawTextOptions.Clip);
+    }
+
     // Best priced reward with its value; else the top (unpriced) reward by name, plus how many more.
     private static string MonolithLabel(MonolithMarker m)
     {
@@ -1238,6 +1269,9 @@ public sealed class OverlayRenderer : IDisposable
 
         // Runeshape monoliths: value-coloured ring + N badge + value/reward label.
         DrawMonoliths(rt, ctx, player, center, scale);
+
+        // Expedition explosive plan: numbered blast rings chained from the detonator.
+        DrawExpedition(rt, ctx, player, center, scale);
 
         // Player blip on top (toggleable — some prefer no self-marker).
         if (ctx.ShowPlayerBlip)

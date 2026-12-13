@@ -529,6 +529,7 @@ public sealed class ApiServer : IDisposable
         groundItems = _settings.GroundItems, // ground-item value overlay (enabled / highlight threshold / league)
         hoverPrice = _settings.HoverPrice, // hover-tooltip price chip (enabled / highlight threshold)
         monoliths = _settings.Monoliths, // runeshape-monolith (expedition) reward overlay + value gate
+        expedition = _settings.Expedition, // expedition explosive planner
         currencyExchange = _settings.CurrencyExchange, // currency-exchange order-book depth panel (enabled / max rows)
         // Atlas declutter / content-icon / route-chevron options + colour groups (#3/#4/#5/#7).
         atlasHideCompleted = _settings.AtlasHideCompleted,
@@ -627,6 +628,19 @@ public sealed class ApiServer : IDisposable
                     break;
                 case "monoliths" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseMonoliths(p.Value, out var mono)) { _settings.Monoliths = mono; applied.Add(p.Name); }
+                    break;
+                case "expedition" when p.Value.ValueKind == JsonValueKind.Object:
+                    try
+                    {
+                        if (JsonSerializer.Deserialize<ExpeditionSettings>(p.Value.GetRawText(), Json) is { } exp)
+                        {
+                            exp.Charges = Math.Clamp(exp.Charges, 0, 30);
+                            exp.BlastRadius = Math.Max(1, exp.BlastRadius);
+                            exp.LinkRange = Math.Max(1, exp.LinkRange);
+                            _settings.Expedition = exp; applied.Add(p.Name);
+                        }
+                    }
+                    catch (JsonException) { }
                     break;
                 case "currencyExchange" when p.Value.ValueKind == JsonValueKind.Object:
                     if (TryParseCurrencyExchange(p.Value, out var ce)) { _settings.CurrencyExchange = ce; applied.Add(p.Name); }

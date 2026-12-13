@@ -1497,6 +1497,7 @@ public sealed partial class RadarApp : IDisposable
             Monoliths: monoliths,
             ShowMonolithPanel: _settings.Monoliths.ShowPanel,
             MonolithPanelCollapsed: _settings.Monoliths.PanelCollapsed,
+            Expedition: worldFresh && _expRender.AreaHash == _areaHash ? _expRender.Plan : null,
             // Currency Exchange order-book depth panel (screen-space; only when the exchange panel is open).
             // RenderContext can't reference the private ExchangeRender record, so pass its pieces.
             ExchangeOpen: ex.Open,
@@ -1656,6 +1657,7 @@ public sealed partial class RadarApp : IDisposable
         // Runeshape monolith rewards — resolve each in-world monolith device + price its offered rewards
         // (area-wide, before the panel is opened). Publishes its own _monoRender bundle.
         UpdateMonoliths(areaInstance, areaLevel, areaHash);
+        UpdateExpedition(areaHash, player);
         QuestScan(areaHash, areaCode);
 
 

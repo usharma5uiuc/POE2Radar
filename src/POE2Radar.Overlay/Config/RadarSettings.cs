@@ -215,6 +215,9 @@ public sealed class RadarSettings
     // ── Runeshape-monolith reward overlay: value-coloured map icon + N badge + nearby reward panel. ──
     public MonolithSettings Monoliths { get; set; } = new();
 
+    /// <summary>Expedition explosive planner: numbered blast spots + chain drawn on the map.</summary>
+    public ExpeditionSettings Expedition { get; set; } = new();
+
     // ── Currency Exchange (Kalguur market) order-book depth overlay: top-right panel with the best
     //    offered/wanted ratios + depth. Mirrors the GroundItems/Monoliths settings pattern. ──
     public CurrencyExchangeSettings CurrencyExchange { get; set; } = new();
@@ -458,6 +461,25 @@ public sealed class MonolithSettings
     public bool PanelCollapsed { get; set; } = false;    // panel shrunk to its title bar (click the header to toggle)
     public bool ShowMapLabel { get; set; } = true;       // draw the value + top-reward label at the icon
     public float PanelMaxDistance { get; set; } = 0f;    // 0 = every monolith in the area; else only within N grid
+}
+
+/// <summary>
+/// Expedition explosive planner. Targets are unrevealed expedition markers (valued by their map icon) and unclaimed
+/// remnant monoliths (valued by their best priced reward). Distances are terrain-grid units (world / 10.87); the blast
+/// radius and link range are rough and meant to be tuned in game.
+/// </summary>
+public sealed class ExpeditionSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int Charges { get; set; } = 5;              // explosives available
+    public float BlastRadius { get; set; } = 30f;      // grid units an explosion reveals
+    public float LinkRange { get; set; } = 90f;        // max grid distance between consecutive explosives (first: detonator)
+    public double CurrencyChestEx { get; set; } = 5;   // a chaos-icon currency marker, in exalts
+    public double GoldMultiplier { get; set; } = 3;    // a gold-icon currency marker = this × CurrencyChestEx (user 2026-12-12)
+    public double OtherChestEx { get; set; } = 1;      // any other reward-chest marker
+    public bool IncludeRemnants { get; set; } = true;  // remnant monoliths, valued by their best priced reward
+    // Map-icon names that mean the gold currency chest. Empty until the census log pins the variant.
+    public List<string> GoldIcons { get; set; } = new();
 }
 
 /// <summary>

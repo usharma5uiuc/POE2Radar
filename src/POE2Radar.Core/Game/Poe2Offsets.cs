@@ -195,6 +195,7 @@ public static class Poe2
     public static class MinimapIcon
     {
         public const int CompletedState = 0x10; // ✓ int — 0 = active/shown, non-zero = completed/faded
+        public const int IconRow = 0x20;        // ✓ 1.0 → MinimapIcons.dat row (first qword → UTF-16 name, e.g. "RewardChestCurrency"); 0 once an expedition marker is revealed
     }
 
     /// <summary>StateMachine component — drives stateful devices. Its listener vector at

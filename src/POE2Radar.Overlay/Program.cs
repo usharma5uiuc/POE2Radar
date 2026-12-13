@@ -2,7 +2,7 @@ using POE2Radar.Core;
 using POE2Radar.Core.Game;
 using POE2Radar.Overlay;
 
-if (args.Contains("--selftest")) return HideoutMemory.SelfTest();
+if (args.Contains("--selftest")) { ExpeditionPlanner.SelfTest(); Console.WriteLine("ExpeditionPlanner.SelfTest: OK"); return HideoutMemory.SelfTest(); }
 if (args.Length > 0 && args[0] == "--flips") return await POE2Radar.Overlay.Pricing.FlipFinder.PrintTop(args.Length > 1 ? args[1] : null);
 
 LogTee.Install();

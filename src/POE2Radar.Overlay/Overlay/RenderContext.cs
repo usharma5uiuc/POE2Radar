@@ -104,6 +104,10 @@ public sealed record MonolithMarker(
     NumVec2 Grid, int Holes, bool IsUnique, bool Collected, string AnchorName,
     double BestEx, string BestName, uint Color, IReadOnlyList<MonolithReward> Rewards);
 
+/// <summary>An expedition explosive plan: <see cref="Spots"/> in placement order, chained from <see cref="Start"/>
+/// (the detonator, or the player when none is in range). Grid units.</summary>
+public sealed record ExpeditionPlanRender(NumVec2 Start, IReadOnlyList<NumVec2> Spots, float Radius, double Value, int Covered, int Targets);
+
 /// <summary>What the PoE2 renderer needs each frame. Built fresh by <see cref="RadarApp"/>.</summary>
 public sealed record RenderContext(
     bool InGame,
@@ -218,6 +222,8 @@ public sealed record RenderContext(
     bool ShowMonolithPanel = true,
     // When true the monolith panel is shrunk to just its clickable title bar (toggled by clicking the header).
     bool MonolithPanelCollapsed = false,
+    // Expedition explosive plan (numbered blast spots chained from the detonator). World-space (grid). Null → none.
+    ExpeditionPlanRender? Expedition = null,
     // ── Currency Exchange (Kalguur market) order-book depth panel (screen-space, top-right). Only populated
     //    when the exchange panel is open; Offered/Wanted are the aggregated ladders, Summary the one-line
     //    best-ratio/spread header. Mirrors the RuneLabels/Monoliths render-input pattern. ──

@@ -122,6 +122,8 @@ public sealed partial class RadarApp
                 // POST {"forget":true} drops every remembered hideout (and the position anchors) for this league + character.
                 if (method == "POST" && body.Contains("\"forget\"") && body.Contains("true")) _hideoutMem.Clear();
                 return new { enabled = _settings.HideoutMemory, key = _hideoutMem.Key, count = _hideoutMem.Count, anchors = _hideoutMem.AnchorCount };
+            case "/api/expedition":
+                return ExpeditionApi();
             case "/api/buffs":
                 // The local player's active buffs (id, seconds total/left, charges); total/left are null when permanent.
                 lock (_liveApi)
