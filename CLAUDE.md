@@ -164,7 +164,7 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   `Metadata/Chests/LeagueExpedition2/HiddenEncounterChestLogbook` (at remnant `Expedition2Encounter` spots); fuse chain =
   `ExpeditionConnectorPole`/`ExpeditionExplosiveFuse`, placed charge = `ExpeditionExplosive`. MinimapIcon `+0x20` → MinimapIcons.dat
   row (first qword → UTF-16 name: `RewardChestCurrency`, `RewardChestGeneric`, `ExpeditionDetonator`, `ExpeditionChest1..3` …);
-  it reads 0 once a marker is revealed. `RadarApp.Expedition.cs` plans the explosive chain (`Core/Game/ExpeditionPlanner.cs`,
+  it reads 0 once a marker is revealed. Marker icons seen: `RewardChestCurrency`, `RewardChestCurrencyRare` (the gold one), `RewardChestUnique`/`Maps`/`Runes`/`Generic`; most markers carry no icon. Detonator = `Metadata/MiscellaneousObjects/Expedition/ExpeditionDetonator` (icon `ExpeditionDetonator`), placed charge = `ExpeditionExplosive` (icon `ExpeditionDynamite`; the placement preview is the same entity and follows the cursor), remnant icon `Expedition2RemnantActive`. All stream in and out of the bubble, so the planner remembers them per area. Logged reveals reach ~28-31 grid from a charge; links top out at ~108. The planner is OFF by default (`expedition.enabled`). `RadarApp.Expedition.cs` plans the explosive chain (`Core/Game/ExpeditionPlanner.cs`,
   beam search, in `--selftest`), draws it, serves `/api/expedition`, and logs `logs/expedition_scan.jsonl` (marker icon + raw
   MinimapIcon bytes, then the chest that spawns) to pin which marker icon means the gold currency chest (`Expedition.GoldIcons`).
 - **Still TBD:** camera world→screen matrix (for world-space nameplates). (Area Name is solved — see

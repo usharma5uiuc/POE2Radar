@@ -811,31 +811,35 @@ public sealed class OverlayRenderer : IDisposable
     /// rough blast ring (a grid circle projected to the map, so it reads as an ellipse) with its placement number.</summary>
     private void DrawExpedition(ID2D1RenderTarget rt, RenderContext ctx, NumVec2 player, NumVec2 center, float scale)
     {
-        if (ctx.Expedition is not { Spots.Count: > 0 } plan) return;
-        _bStyle!.Color = new Color4(1f, 0.82f, 0.2f, 0.95f);   // gold
+        if (ctx.Expedition is not { } plan || plan.Placed.Count + plan.Spots.Count == 0) return;
         var prev = Project(plan.Start, player, center, scale);
-        for (var i = 0; i < plan.Spots.Count; i++)
+        var n = 0;
+        foreach (var (spots, color) in new[] { (plan.Placed, new Color4(0.65f, 0.65f, 0.65f, 0.8f)), (plan.Spots, new Color4(1f, 0.82f, 0.2f, 0.95f)) })
         {
-            var g = plan.Spots[i];
-            var p = Project(g, player, center, scale);
-            rt.DrawLine(prev, p, _bStyle, 1.5f);
-            prev = p;
-            const int Seg = 28;
-            var last = Project(g + new NumVec2(plan.Radius, 0), player, center, scale);
-            for (var k = 1; k <= Seg; k++)
+            _bStyle!.Color = color;   // placed charges grey, planned ones gold
+            foreach (var g in spots)
             {
-                var a = k * MathF.Tau / Seg;
-                var q = Project(g + new NumVec2(MathF.Cos(a), MathF.Sin(a)) * plan.Radius, player, center, scale);
-                rt.DrawLine(last, q, _bStyle, 1.4f);
-                last = q;
+                var p = Project(g, player, center, scale);
+                rt.DrawLine(prev, p, _bStyle, 1.5f);
+                prev = p;
+                const int Seg = 28;
+                var last = Project(g + new NumVec2(plan.Radius, 0), player, center, scale);
+                for (var k = 1; k <= Seg; k++)
+                {
+                    var a = k * MathF.Tau / Seg;
+                    var q = Project(g + new NumVec2(MathF.Cos(a), MathF.Sin(a)) * plan.Radius, player, center, scale);
+                    rt.DrawLine(last, q, _bStyle, 1.4f);
+                    last = q;
+                }
+                rt.FillEllipse(new Ellipse(p, 8f, 8f), _bPanel!);
+                rt.DrawEllipse(new Ellipse(p, 8f, 8f), _bStyle, 2f);
+                var label = (++n).ToString(CultureInfo.InvariantCulture);
+                rt.DrawText(label, _tf!, new Rect(p.X - (label.Length > 1 ? 7f : 3.5f), p.Y - 8f, p.X + 10f, p.Y + 8f), _bText!, DrawTextOptions.Clip);
             }
-            rt.FillEllipse(new Ellipse(p, 8f, 8f), _bPanel!);
-            rt.DrawEllipse(new Ellipse(p, 8f, 8f), _bStyle, 2f);
-            var n = (i + 1).ToString(CultureInfo.InvariantCulture);
-            rt.DrawText(n, _tf!, new Rect(p.X - (n.Length > 1 ? 7f : 3.5f), p.Y - 8f, p.X + 10f, p.Y + 8f), _bText!, DrawTextOptions.Clip);
         }
-        rt.DrawText($"{plan.Value:F0}ex  {plan.Covered}/{plan.Targets}", _tf!,
-            new Rect(prev.X + 12f, prev.Y - 8f, prev.X + 200f, prev.Y + 9f), _bStyle, DrawTextOptions.Clip);
+        if (plan.Spots.Count > 0)
+            rt.DrawText($"{plan.Value:F0}ex  {plan.Covered}/{plan.Targets}", _tf!,
+                new Rect(prev.X + 12f, prev.Y - 8f, prev.X + 200f, prev.Y + 9f), _bStyle!, DrawTextOptions.Clip);
     }
 
     // Best priced reward with its value; else the top (unpriced) reward by name, plus how many more.

@@ -470,16 +470,16 @@ public sealed class MonolithSettings
 /// </summary>
 public sealed class ExpeditionSettings
 {
-    public bool Enabled { get; set; } = true;
-    public int Charges { get; set; } = 5;              // explosives available
-    public float BlastRadius { get; set; } = 30f;      // grid units an explosion reveals
-    public float LinkRange { get; set; } = 90f;        // max grid distance between consecutive explosives (first: detonator)
+    public bool Enabled { get; set; } = false;         // off until it is tuned in game (user 2026-12-12)
+    public int Charges { get; set; } = 10;             // explosives available (≥10 placed in a 1.0 logbook)
+    public float BlastRadius { get; set; } = 24f;      // grid units an explosion reveals (logged reveals reach ~28-31; kept safe)
+    public float LinkRange { get; set; } = 108f;       // max grid distance between consecutive explosives (logged links top out at ~108)
     public double CurrencyChestEx { get; set; } = 5;   // a chaos-icon currency marker, in exalts
     public double GoldMultiplier { get; set; } = 3;    // a gold-icon currency marker = this × CurrencyChestEx (user 2026-12-12)
     public double OtherChestEx { get; set; } = 1;      // any other reward-chest marker
     public bool IncludeRemnants { get; set; } = true;  // remnant monoliths, valued by their best priced reward
-    // Map-icon names that mean the gold currency chest. Empty until the census log pins the variant.
-    public List<string> GoldIcons { get; set; } = new();
+    // Map-icon names that mean the gold currency chest (seen in the 1.0 census log next to plain RewardChestCurrency).
+    public List<string> GoldIcons { get; set; } = new() { "RewardChestCurrencyRare" };
 }
 
 /// <summary>

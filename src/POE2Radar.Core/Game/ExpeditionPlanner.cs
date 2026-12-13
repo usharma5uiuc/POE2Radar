@@ -86,6 +86,22 @@ public static class ExpeditionPlanner
         return new Plan(spots, nodes[best].Value, (int)UInt128.PopCount(nodes[best].Mask));
     }
 
+    /// <summary>Order already-placed charges along their chain: greedy nearest-next from the detonator (each charge is
+    /// linked to the one before it, so the nearest unvisited one is the next link).</summary>
+    public static List<V2> OrderChain(V2 start, IReadOnlyList<V2> charges)
+    {
+        var left = charges.ToList();
+        var chain = new List<V2>(left.Count);
+        var at = start;
+        while (left.Count > 0)
+        {
+            var i = 0;
+            for (var j = 1; j < left.Count; j++) if (V2.DistanceSquared(at, left[j]) < V2.DistanceSquared(at, left[i])) i = j;
+            at = left[i]; chain.Add(at); left.RemoveAt(i);
+        }
+        return chain;
+    }
+
     /// <summary>Runnable check (POE2Radar.Overlay.exe --selftest).</summary>
     public static void SelfTest()
     {
@@ -106,6 +122,8 @@ public static class ExpeditionPlanner
         // Blocked ground is never used.
         var blocked = Solve(start, [new Target(new(20, 0), 1)], 2, 5, 50, v => v.X < 10);
         Check(blocked.Spots.All(s => s.X < 10), "placed on blocked ground");
+        var chain = OrderChain(new(0, 0), [new(200, 0), new(100, 0), new(300, 10)]);
+        Check(chain[0].X == 100 && chain[1].X == 200 && chain[2].X == 300, "chain order");
         // Grand-expedition size: 100 targets over 600×600, 8 charges, must plan fast enough for the world thread.
         var rng = new Random(7);
         var many = Enumerable.Range(0, 100).Select(_ => new Target(new(rng.NextSingle() * 600, rng.NextSingle() * 600), 1 + rng.Next(3))).ToArray();

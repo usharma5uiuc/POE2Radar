@@ -20,44 +20,91 @@ public sealed partial class RadarApp
     private volatile ExpeditionRender _expRender = ExpeditionRender.Empty;
     private long _expInputHash;
     private DateTime _expNextPlan = DateTime.MinValue;
+    // Per-area memory: entities stream in and out of the network bubble, so the detonator, the marker icons and the
+    // placed explosives are remembered once seen, not re-derived from whatever is in range this tick.
+    private uint _expArea;
+    private readonly List<NumVec2> _expDetonators = new();
+    private NumVec2? _expDet, _expFallbackStart;
+    private readonly Dictionary<(int, int), (NumVec2 Pos, double Value, bool Revealed)> _expMarkers = new();
+    private readonly Dictionary<(int, int), (NumVec2 Pos, DateTime First, bool Placed)> _expCharges = new();
+    private const float BubbleRange = 120f;   // grid; an explosive gone from view inside this is gone (blown or undone)
 
     private void UpdateExpedition(uint areaHash, NumVec2 player)
     {
         var cfg = _settings.Expedition;
         if (!cfg.Enabled) { if (_expRender.Plan != null) _expRender = ExpeditionRender.Empty; return; }
-        if (areaHash != _expRender.AreaHash) { _expInputHash = 0; _expRender = new ExpeditionRender(areaHash, null); }
+        if (areaHash != _expArea)
+        {
+            _expArea = areaHash; _expInputHash = 0; _expDet = _expFallbackStart = null;
+            _expDetonators.Clear(); _expMarkers.Clear(); _expCharges.Clear();
+            _expRender = new ExpeditionRender(areaHash, null);
+        }
 
-        var targets = new List<ExpeditionPlanner.Target>();
-        NumVec2? detonator = null;
+        var now = DateTime.UtcNow;
         var anyMarker = false;
+        var chargesInView = new HashSet<(int, int)>();
         foreach (var e in _entities)
         {
             var m = e.Metadata;
             if (m.IndexOf("Expedition", StringComparison.Ordinal) < 0) continue;
-            if (m.IndexOf("Detonator", StringComparison.Ordinal) >= 0) { detonator = e.Grid; continue; }
-            if (!m.EndsWith("ExpeditionMarker", StringComparison.Ordinal)) continue;
-            anyMarker = true;
-            if (e.IconComplete) continue;                       // already revealed
-            var icon = _live.MinimapIconInfo(e.Address).Name;
-            var v = icon is null ? 0
-                  : cfg.GoldIcons.Contains(icon) ? cfg.CurrencyChestEx * cfg.GoldMultiplier
-                  : icon == "RewardChestCurrency" ? cfg.CurrencyChestEx
-                  : icon.StartsWith("RewardChest", StringComparison.Ordinal) ? cfg.OtherChestEx : 0;
-            if (v > 0) targets.Add(new(e.Grid, v));
+            var cell = ((int)MathF.Round(e.Grid.X), (int)MathF.Round(e.Grid.Y));
+            if (m.EndsWith("ExpeditionDetonator", StringComparison.Ordinal))
+            {
+                if (!_expDetonators.Any(d => NumVec2.Distance(d, e.Grid) < 5)) _expDetonators.Add(e.Grid);
+            }
+            else if (m.EndsWith("ExpeditionExplosive", StringComparison.Ordinal))
+            {
+                // The placement preview is the same entity and follows the cursor: count a charge as placed once it
+                // has stayed on one cell for a second.
+                chargesInView.Add(cell);
+                if (!_expCharges.TryGetValue(cell, out var c)) _expCharges[cell] = (e.Grid, now, false);
+                else if (!c.Placed && now - c.First > TimeSpan.FromSeconds(1)) _expCharges[cell] = c with { Placed = true };
+            }
+            else if (m.EndsWith("ExpeditionMarker", StringComparison.Ordinal))
+            {
+                anyMarker = true;
+                if (e.IconComplete) { _expMarkers[cell] = (e.Grid, 0, true); continue; }
+                if (_expMarkers.TryGetValue(cell, out var old) && old.Revealed) continue;
+                var icon = _live.MinimapIconInfo(e.Address).Name;
+                var v = icon is null ? 0
+                      : cfg.GoldIcons.Contains(icon) ? cfg.CurrencyChestEx * cfg.GoldMultiplier
+                      : icon == "RewardChestCurrency" ? cfg.CurrencyChestEx
+                      : icon.StartsWith("RewardChest", StringComparison.Ordinal) ? cfg.OtherChestEx : 0;
+                _expMarkers[cell] = (e.Grid, v, false);
+            }
         }
+        // Forget a charge that left view while it should still be in range (blown, undone, or the moving preview).
+        foreach (var k in _expCharges.Keys.ToList())
+            if (!chargesInView.Contains(k) && NumVec2.Distance(_expCharges[k].Pos, player) < BubbleRange) _expCharges.Remove(k);
         ExpeditionCensus(areaHash, anyMarker);
+
+        // The detonator in use: the nearest one seen, switching only when another is clearly nearer (grand expeditions
+        // have several). Before any detonator is seen, a fixed start (where you were), never one that follows you.
+        if (_expDetonators.Count > 0)
+        {
+            var near = _expDetonators.MinBy(d => NumVec2.Distance(d, player));
+            if (_expDet is not { } cur || NumVec2.Distance(near, player) < 0.5f * NumVec2.Distance(cur, player)) _expDet = near;
+        }
+        var origin = _expDet ?? (_expFallbackStart ??= player);
+
+        var placed = ExpeditionPlanner.OrderChain(origin, _expCharges.Values.Where(c => c.Placed).Select(c => c.Pos).ToList());
+        var start = placed.Count > 0 ? placed[^1] : origin;
+        var left = Math.Max(0, cfg.Charges - placed.Count);
+        var r2 = cfg.BlastRadius * cfg.BlastRadius;
+        bool Covered(NumVec2 p) => placed.Any(q => NumVec2.DistanceSquared(p, q) <= r2);
+
+        var targets = new List<ExpeditionPlanner.Target>();
+        foreach (var mk in _expMarkers.Values)
+            if (!mk.Revealed && mk.Value > 0 && !Covered(mk.Pos)) targets.Add(new(mk.Pos, mk.Value));
         if (cfg.IncludeRemnants && _monoRender.AreaHash == areaHash)
             foreach (var r in _monoRender.Markers)
-                if (!r.Collected && r.BestEx > 0) targets.Add(new(r.Grid, r.BestEx));
+                if (!r.Collected && r.BestEx > 0 && !Covered(r.Grid)) targets.Add(new(r.Grid, r.BestEx));
 
-        if (targets.Count == 0) { if (_expRender.Plan != null) _expRender = new ExpeditionRender(areaHash, null); return; }
-
-        var start = detonator ?? player;
-        // Replan only when the inputs change (and at most ~3×/s); the start is quantised so walking doesn't thrash it.
-        var h = HashCode.Combine(cfg.Charges, cfg.BlastRadius, cfg.LinkRange, (int)start.X / 8, (int)start.Y / 8);
+        // Replan only when what matters changes (targets, placed charges, settings), never because you walked.
+        var h = HashCode.Combine(left, cfg.BlastRadius, cfg.LinkRange, (int)start.X, (int)start.Y, placed.Count, (int)origin.X, (int)origin.Y);
         foreach (var t in targets) h = HashCode.Combine(h, (int)t.Pos.X, (int)t.Pos.Y, t.Value);
-        if (h == _expInputHash || DateTime.UtcNow < _expNextPlan) return;
-        _expInputHash = h; _expNextPlan = DateTime.UtcNow.AddMilliseconds(300);
+        if (h == _expInputHash || now < _expNextPlan) return;
+        _expInputHash = h; _expNextPlan = now.AddMilliseconds(300);
 
         Func<NumVec2, bool>? canPlace = null;
         if (_terrain is { } terrain)
@@ -65,9 +112,11 @@ public sealed partial class RadarApp
             var cells = new TerrainCellReader(terrain);
             canPlace = g => g.X >= 0 && g.Y >= 0 && g.X < cells.Width && g.Y < cells.Height && cells.Read((int)g.X, (int)g.Y) > 0;
         }
-        var plan = ExpeditionPlanner.Solve(start, targets, cfg.Charges, cfg.BlastRadius, cfg.LinkRange, canPlace);
-        _expRender = new ExpeditionRender(areaHash,
-            new ExpeditionPlanRender(start, plan.Spots, cfg.BlastRadius, plan.Value, plan.Covered, targets.Count));
+        var plan = targets.Count == 0 || left == 0
+            ? new ExpeditionPlanner.Plan([], 0, 0)
+            : ExpeditionPlanner.Solve(start, targets, left, cfg.BlastRadius, cfg.LinkRange, canPlace);
+        _expRender = new ExpeditionRender(areaHash, placed.Count == 0 && plan.Spots.Count == 0 ? null
+            : new ExpeditionPlanRender(origin, placed, plan.Spots, cfg.BlastRadius, plan.Value, plan.Covered, targets.Count));
     }
 
     // ── Census: one line per (area, metadata, icon, state, cell) to logs/expedition_scan.jsonl, only in areas with
@@ -117,7 +166,7 @@ public sealed partial class RadarApp
             {
                 plan = (object?)new
                 {
-                    start = new { x = p.Start.X, y = p.Start.Y }, value = p.Value, covered = p.Covered, targets = p.Targets,
+                    start = new { x = p.Start.X, y = p.Start.Y }, placed = p.Placed.Select(s => new { x = s.X, y = s.Y }), value = p.Value, covered = p.Covered, targets = p.Targets,
                     radius = p.Radius, spots = p.Spots.Select(s => new { x = s.X, y = s.Y }),
                 },
             };

@@ -104,9 +104,9 @@ public sealed record MonolithMarker(
     NumVec2 Grid, int Holes, bool IsUnique, bool Collected, string AnchorName,
     double BestEx, string BestName, uint Color, IReadOnlyList<MonolithReward> Rewards);
 
-/// <summary>An expedition explosive plan: <see cref="Spots"/> in placement order, chained from <see cref="Start"/>
-/// (the detonator, or the player when none is in range). Grid units.</summary>
-public sealed record ExpeditionPlanRender(NumVec2 Start, IReadOnlyList<NumVec2> Spots, float Radius, double Value, int Covered, int Targets);
+/// <summary>An expedition explosive plan: charges already <see cref="Placed"/> (chain order from <see cref="Start"/>, the
+/// detonator), then the planned <see cref="Spots"/> continuing from the last one. Grid units.</summary>
+public sealed record ExpeditionPlanRender(NumVec2 Start, IReadOnlyList<NumVec2> Placed, IReadOnlyList<NumVec2> Spots, float Radius, double Value, int Covered, int Targets);
 
 /// <summary>What the PoE2 renderer needs each frame. Built fresh by <see cref="RadarApp"/>.</summary>
 public sealed record RenderContext(
