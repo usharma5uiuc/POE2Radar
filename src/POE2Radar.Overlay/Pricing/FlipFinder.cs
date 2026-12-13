@@ -156,12 +156,16 @@ public sealed class FlipFinder
         var j = JsonSerializer.Serialize(f._result, new JsonSerializerOptions { WriteIndented = true });
         using var doc = JsonDocument.Parse(j);
         var r = doc.RootElement;
-        Console.WriteLine($"{r.GetProperty("league")}: {r.GetProperty("status")} (thin={r.GetProperty("thin")})");
+        // Missing keys print "?" (a failed or thin pass has no flips; a flip may lack optional fields).
+        static string P(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) ? v.ToString() : "?";
+        static IEnumerable<JsonElement> A(JsonElement e, string k) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray() : [];
+        Console.WriteLine($"{P(r, "league")}: {P(r, "status")} (thin={P(r, "thin")})");
         var i = 0;
-        foreach (var fl in r.GetProperty("flips").EnumerateArray().Take(10))
+        foreach (var fl in A(r, "flips").Take(10))
         {
-            Console.WriteLine($"{++i,2}. {fl.GetProperty("name")} [{fl.GetProperty("type")}] {fl.GetProperty("buy")}->{fl.GetProperty("sell")}  margin {fl.GetProperty("marginPct")}%  vol {fl.GetProperty("volDiv")} div/day  ~{fl.GetProperty("profitPerHourDiv")} div/h  {fl.GetProperty("confidence")} {string.Join(", ", fl.GetProperty("flags").EnumerateArray().Select(x => x.GetString()))}");
-            foreach (var st in fl.GetProperty("steps").EnumerateArray()) Console.WriteLine($"      - {st.GetString()}");
+            Console.WriteLine($"{++i,2}. {P(fl, "name")} [{P(fl, "type")}] {P(fl, "buy")}->{P(fl, "sell")}  margin {P(fl, "marginPct")}%  vol {P(fl, "volDiv")} div/day  ~{P(fl, "profitPerHourDiv")} div/h  {P(fl, "confidence")} {string.Join(", ", A(fl, "flags").Select(x => x.ToString()))}");
+            foreach (var st in A(fl, "steps")) Console.WriteLine($"      - {st}");
         }
         return 0;
     }

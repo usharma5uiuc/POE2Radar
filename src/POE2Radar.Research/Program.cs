@@ -544,7 +544,11 @@ if (TryGetHexArg(args, "--dumpf") is { } dumpfAddr)
     return RunDumpFloat(reader, dumpfAddr, TryGetIntArg(args, "--dump-len") ?? 0x120);
 
 if (TryGetHexArg(args, "--entity") is { } entAddr)
-    return RunEntityProbe(reader, entAddr);
+{
+    // A stale/freed entity address (it left the bubble or the zone changed) fails a read: report it, don't crash.
+    try { return RunEntityProbe(reader, entAddr); }
+    catch (InvalidOperationException ex) { Console.Error.WriteLine($"  not a live entity at 0x{entAddr:X}: {ex.Message.Split('.')[0]}"); return 1; }
+}
 
 if (TryGetIntArg(args, "--hp") is { } hp)
     return RunValueScan(reader, hp, TryGetIntArg(args, "--mana"));

@@ -43,6 +43,7 @@ public sealed partial class RadarApp
         var now = DateTime.UtcNow;
         var anyMarker = false;
         var chargesInView = new HashSet<(int, int)>();
+        var detonated = false;
         foreach (var e in _entities)
         {
             var m = e.Metadata;
@@ -63,8 +64,13 @@ public sealed partial class RadarApp
             else if (m.EndsWith("ExpeditionMarker", StringComparison.Ordinal))
             {
                 anyMarker = true;
-                if (e.IconComplete) { _expMarkers[cell] = (e.Grid, 0, true); continue; }
-                if (_expMarkers.TryGetValue(cell, out var old) && old.Revealed) continue;
+                var known = _expMarkers.TryGetValue(cell, out var old);
+                if (e.IconComplete)
+                {
+                    if (known && !old.Revealed) detonated = true;   // a marker we saw buried just got revealed
+                    _expMarkers[cell] = (e.Grid, 0, true); continue;
+                }
+                if (known && old.Revealed) continue;
                 var icon = _live.MinimapIconInfo(e.Address).Name;
                 var v = icon is null ? 0
                       : cfg.GoldIcons.Contains(icon) ? cfg.CurrencyChestEx * cfg.GoldMultiplier
@@ -73,6 +79,8 @@ public sealed partial class RadarApp
                 _expMarkers[cell] = (e.Grid, v, false);
             }
         }
+        // A detonation blows the whole chain, including charges out of view: start over from the detonator.
+        if (detonated) _expCharges.Clear();
         // Forget a charge that left view while it should still be in range (blown, undone, or the moving preview).
         foreach (var k in _expCharges.Keys.ToList())
             if (!chargesInView.Contains(k) && NumVec2.Distance(_expCharges[k].Pos, player) < BubbleRange) _expCharges.Remove(k);
